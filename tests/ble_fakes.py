@@ -65,5 +65,5 @@ def make_write_char(chars, require_pairing=False, handler=None):
     char.notifying = True
     sent = []
     char.send_notification = lambda data: sent.append(json.loads(data))
-    char.send_chunked_response = lambda data: sent.append(json.loads(data))
+    char.send_chunked_response = lambda data, device=None: sent.append(json.loads(data))
     return char, handler, sent
