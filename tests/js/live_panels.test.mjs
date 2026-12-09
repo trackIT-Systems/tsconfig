@@ -2,6 +2,7 @@
 // against a fake browser, broker and chart.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { audioStreamPlayer } from '../../app/static/js/components/audioStreamPlayer.js';
 import { configManager } from '../../app/static/js/components/configManager.js';
 import { liveDetections } from '../../app/static/js/components/liveDetections.js';
 import { liveFrequencyUsage } from '../../app/static/js/components/liveFrequencyUsage.js';
@@ -1053,6 +1054,46 @@ test('Detections that arrive late, as birdedge\'s do, are no clock warning', asy
     clients[0].send(DETECTION, detection(45_000));
     panel.tick();
     assert.equal(panel.clockOff, true, 'but a station clock that is off by more still shows');
+});
+
+test('Detections: while the live stream plays, a line marks the moment heard', async t => {
+    const { mount } = setup(t);
+    const panel = await mount(liveDetections);
+    assert.deepEqual(panel.markers(), []);
+
+    const audio = {
+        paused: true, src: null, volume: 1,
+        addEventListener() {}, removeEventListener() {},
+        play() { audio.paused = false; return Promise.resolve(); }, pause() { audio.paused = true; },
+        getAttribute: () => audio.src, removeAttribute() { audio.src = null; }, load() {},
+    };
+    const player = audioStreamPlayer();
+    player.$refs = { audioPlayer: audio };
+    player.init();
+    player.start();
+    const heard = Date.now() - 650; // what the Opus player would say
+    player.heardMs = () => heard;
+    t.after(() => player.destroy());
+
+    const [marker] = panel.markers();
+    assert.equal(marker.time * 1000, heard);
+
+    const lines = [];
+    const ctx = {
+        save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, arc() {}, fill() {},
+        fillRect() {}, strokeRect() {},
+        moveTo: (x, y) => lines.push({ x, y }), lineTo: (x, y) => lines.push({ x, y }), stroke() {},
+    };
+    lastChart().options.hooks.draw[0]({
+        ctx,
+        bbox: { left: 0, top: 0, width: 100, height: 100 },
+        scales: { x: { min: 0, max: Infinity } },
+        valToPos: value => value,
+    });
+    assert.deepEqual(lines, [{ x: marker.time, y: 0 }, { x: marker.time, y: 100 }], 'a line the height of the plot');
+
+    player.stop();
+    assert.deepEqual(panel.markers(), [], 'gone when stopped');
 });
 
 test('Input Levels draws the peak and RMS of every channel, a series each', async t => {

@@ -15,6 +15,10 @@ import {
     latestReports,
     speciesNames,
 } from '../utils/liveSoundscape.js';
+import { heardTime } from './audioStreamPlayer.js';
+
+/** The line of the moment heard on the live stream (Bootstrap's danger red: visible in both themes). */
+const HEARD_COLOR = '#dc3545';
 
 /** Seconds for a detection's length: "5.0 s", "19.8 ms". */
 function formatSeconds(seconds) {
@@ -120,6 +124,12 @@ export function liveDetections() {
                 .filter(detector => this.isShown(detector))
                 .map(detector => ({ ...analysisBlock(this.reports[detector], edge), color: detectorColor(detector) }))
                 .filter(span => span.from !== undefined);
+        },
+
+        /** While the live stream plays: a line at the moment that is heard now. */
+        markers() {
+            const heard = heardTime();
+            return heard === null ? [] : [{ time: heard / 1000, color: HEARD_COLOR }];
         },
 
         /** "8.1 s": how far a detector is behind real time, from its latest report. */

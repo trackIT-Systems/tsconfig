@@ -65,6 +65,7 @@ export function yAxisSize(values) {
  * - `loadLimits()`: what the axes need from the service's configuration (default radiotracking's)
  * - `clockToleranceMs`: how late a signal may arrive before the clock warning shows
  * - `spans(edge)`: boxes the height of the plot under the dots, `{from, to, color}` (s; `edge` is the axis' end)
+ * - `markers(edge)`: vertical lines the height of the plot over the spans, `{time, color}` (s)
  *
  * The broker connection, chart and signals are kept out of the component's
  * data: Alpine would wrap them in proxies, and the arrays grow.
@@ -135,6 +136,9 @@ export function liveChartMixin() {
             return compareKeys(a, b);
         },
         spans() {
+            return [];
+        },
+        markers() {
             return [];
         },
         loadLimits() {
@@ -390,6 +394,17 @@ export function liveChartMixin() {
                 ctx.fillRect(left, bbox.top, right - left, bbox.height);
                 ctx.globalAlpha = SPAN_EDGE_ALPHA;
                 ctx.strokeRect(left, bbox.top, right - left, bbox.height);
+            }
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = 2 * ratio;
+            for (const marker of this.markers(max)) {
+                if (marker.time < min || marker.time > max) continue;
+                const x = u.valToPos(marker.time, 'x', true);
+                ctx.strokeStyle = marker.color;
+                ctx.beginPath();
+                ctx.moveTo(x, bbox.top);
+                ctx.lineTo(x, bbox.top + bbox.height);
+                ctx.stroke();
             }
             ctx.globalAlpha = 0.8; // dots on top of each other stay countable
             for (let i = firstAtOrAfter(events, min); i < events.length; i++) {

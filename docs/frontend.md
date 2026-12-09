@@ -73,7 +73,7 @@ their own data are components inside its template, each with its own `x-data`:
 | Radiotracking | `radiotrackingSummary` | the `status-refreshed` event |
 | Soundscapepipe | `soundscapepipeSummary` | the `status-refreshed` event and `serviceManager` |
 | Location | `geolocationMap` | loads once |
-| the live audio player (status page and soundscapepipe settings) | `audioStreamPlayer` | its own 5-second check |
+| the live audio player (status page, soundscapepipe settings, Live tab) | `audioStreamPlayer` | its own 5-second check |
 
 After every refresh `statusPage` dispatches `status-refreshed` on `window`, with the available
 services as its detail; a card reloads its config if its service is among them. A new card needs a

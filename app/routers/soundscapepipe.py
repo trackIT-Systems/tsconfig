@@ -1,12 +1,18 @@
 """Soundscapepipe configuration endpoints."""
 
 import asyncio
+import datetime
 import json
 import os
+import socket
 import subprocess
 from pathlib import Path
 from typing import Any
 
+import httpx
+from fastapi.responses import StreamingResponse
+
+from app.utils.stream_sample import FORMATS, StreamFormatError, open_sample
 from app.utils.subprocess_async import run_subprocess_async
 
 
@@ -155,6 +161,83 @@ async def validate_soundscapepipe(
     if config_dict.get("output_device_match") == "none":
         config_dict.pop("output_device_match", None)
     return soundscapepipe_router.validate_config_helper(config_dict, config_group)
+
+
+SAMPLE_SECONDS = (10, 30, 60)
+DEFAULT_STREAM_PORT = 5001
+DEFAULT_SOUNDFILE_FORMAT = "flac"  # soundscapepipe's default
+
+
+def _stream_settings() -> tuple[int, str]:
+    """The stream's port and the format soundscapepipe records in, from soundscapepipe.yml."""
+    try:
+        config = soundscapepipe_router.config_instance.load() or {}
+    except (FileNotFoundError, ValueError, TypeError):
+        config = {}
+    try:
+        port = int(config.get("stream_port") or DEFAULT_STREAM_PORT)
+    except (ValueError, TypeError):
+        port = DEFAULT_STREAM_PORT
+    return port, str(config.get("soundfile_format") or DEFAULT_SOUNDFILE_FORMAT).lower()
+
+
+def _stream_client() -> httpx.AsyncClient:
+    """The client for soundscapepipe's stream; a function, so tests can give it a fake transport."""
+    return httpx.AsyncClient(timeout=httpx.Timeout(10.0))
+
+
+@router.get("/sample")
+async def download_sample(seconds: int = Query(..., description=f"Length in seconds, one of {SAMPLE_SECONDS}")):
+    """A file of the next `seconds` of live audio, at the full sample rate, in the format
+    soundscapepipe records in (`soundfile_format`: WAV or FLAC; other formats are refused, 409).
+
+    It is cut from soundscapepipe's live stream (`/stream.<format>`) from the moment of the
+    request, so the download takes as long as the sample. Disabled in server mode: there is no
+    stream.
+    """
+    if config_loader.is_server_mode():
+        raise HTTPException(status_code=404, detail="No live audio in server mode")
+    if seconds not in SAMPLE_SECONDS:
+        raise HTTPException(status_code=422, detail=f"seconds must be one of {SAMPLE_SECONDS}")
+    port, fmt = _stream_settings()
+    if fmt not in FORMATS:
+        raise HTTPException(status_code=409, detail=f"No samples in {fmt}: only {', '.join(FORMATS)}")
+
+    client = _stream_client()
+    response = None
+    try:
+        request = client.build_request("GET", f"http://127.0.0.1:{port}/stream.{fmt}")
+        response = await client.send(request, stream=True)
+        if response.status_code != 200:
+            raise HTTPException(status_code=503, detail=f"Live stream not available ({response.status_code})")
+        sample = await open_sample(response.aiter_bytes(), fmt, seconds)
+    except BaseException as e:
+        if response is not None:
+            await response.aclose()
+        await client.aclose()
+        if isinstance(e, httpx.HTTPError | StreamFormatError):
+            logger.warning("Cannot read the live stream for a sample: %s", e)
+            raise HTTPException(status_code=503, detail=f"Live stream not available: {e}") from e
+        raise
+
+    start = datetime.datetime.now(datetime.UTC)
+    filename = f"{socket.gethostname()}_{start:%Y-%m-%dT%H%M%SZ}.{sample.extension}"
+
+    async def body():
+        try:
+            async for data in sample.body():
+                yield data
+        except (httpx.HTTPError, StreamFormatError) as e:
+            # The headers are sent: the browser sees a short download and reports it as failed
+            logger.warning("Live stream broke off during a %s s sample: %s", seconds, e)
+        finally:
+            await response.aclose()
+            await client.aclose()
+
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"}
+    if sample.size is not None:
+        headers["Content-Length"] = str(sample.size)  # the browser shows the progress
+    return StreamingResponse(body(), media_type=sample.media_type, headers=headers)
 
 
 # Keep the special endpoints that are unique to soundscapepipe

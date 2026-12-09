@@ -1,0 +1,50 @@
+{#- The live audio player of soundscapepipe, inside an element with x-data="audioStreamPlayer(...)":
+    on the status page, in the soundscapepipe settings and on the Live tab. -#}
+<audio x-ref="audioPlayer" class="d-none" preload="none"></audio>
+<div class="audio-player border rounded-3 bg-body-tertiary p-2">
+    <div class="audio-player-body">
+        <div class="player-main">
+            <button type="button" class="btn btn-primary rounded-circle play-button"
+                    :disabled="!isOn && !canPlay"
+                    :title="isOn ? 'Pause (closes the stream)' : 'Listen to the live audio'"
+                    :aria-label="isOn ? 'Pause' : 'Play'"
+                    @click="toggle()">
+                <span class="spinner-border spinner-border-sm" role="status" x-show="state === 'connecting'" x-cloak></span>
+                <i class="fas" :class="isOn ? 'fa-pause' : 'fa-play'" x-show="state !== 'connecting'"></i>
+            </button>
+            <div class="player-status">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge rounded-pill flex-shrink-0" :class="badgeClass">
+                        <i class="fas fa-circle live-dot me-1" x-show="state === 'playing'" x-cloak></i><span x-text="badgeText"></span>
+                    </span>
+                    <span class="small text-muted text-truncate stream-info"
+                          x-text="isOn ? infoText : formatText" :title="isOn ? infoText : formatText"></span>
+                </div>
+                <canvas x-ref="spectrum" class="spectrum text-primary" x-show="spectrumShown" x-cloak
+                        title="The spectrum of what you hear: 0 dBFS at the top, -60 dBFS at the bottom"></canvas>
+            </div>
+        </div>
+        <div class="player-controls">
+            <button type="button" class="btn btn-sm btn-link text-body px-1" @click="toggleMute()"
+                    :title="volume === 0 ? 'Unmute' : 'Mute'" :aria-label="volume === 0 ? 'Unmute' : 'Mute'">
+                <i class="fas fa-fw" :class="volumeIcon"></i>
+            </button>
+            <input type="range" class="form-range volume" min="0" max="1" step="0.05"
+                   aria-label="Volume" :value="volume" @input="setVolume($event.target.value)">
+            <div class="dropdown">
+                <button class="btn btn-sm btn-link text-body dropdown-toggle text-nowrap text-decoration-none" type="button"
+                        data-bs-toggle="dropdown" aria-expanded="false" :disabled="!canPlay || !sampleSupported"
+                        :title="sampleTitle">
+                    <i class="fas fa-download me-1"></i>Sample
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><h6 class="dropdown-header" x-text="`${sampleFormat.toUpperCase()}, full sample rate`"></h6></li>
+                    <template x-for="seconds in lengths" :key="seconds">
+                        <li><a class="dropdown-item" :href="sampleHref(seconds)" download x-text="sampleLabel(seconds)"></a></li>
+                    </template>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="form-text" x-show="hintText" x-text="hintText"></div>

@@ -31,21 +31,7 @@
                                     <!-- Configuration Information -->
                                     <div x-data="audioStreamPlayer(() => soundscapepipeService && soundscapepipeService.active === false)">
                                     <div class="mb-3">
-                                        <audio 
-                                            x-ref="audioPlayer"
-                                            controls 
-                                            preload="none"
-                                            class="w-100"
-                                            style="height: 40px; border-radius: 0.375rem;"
-                                            src="/stream.mp3"
-                                            @pause="handleAudioPause()"
-                                            @play="handleAudioPlay()"
-                                            @ended="handleAudioPause()"
-                                            @error="void 0"
-                                            :disabled="!streamAvailable || (soundscapepipeService && soundscapepipeService.active === false)"
-                                            :style="{ opacity: (streamAvailable && !(soundscapepipeService && soundscapepipeService.active === false)) ? '1' : '0.5', pointerEvents: (streamAvailable && !(soundscapepipeService && soundscapepipeService.active === false)) ? 'auto' : 'none' }">
-                                            Your browser does not support the audio element.
-                                        </audio>
+                                        {% include 'partials/audio_stream_player.html' %}
                                     </div>
                                     <div class="row">
                                         <!-- Column 1: Input Device -->

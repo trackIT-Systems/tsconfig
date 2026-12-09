@@ -1,7 +1,15 @@
 // The cards of the status page: each loads and shows its own data.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { audioStreamPlayer } from '../../app/static/js/components/audioStreamPlayer.js';
+import {
+    SPECTRUM_FLOOR_DB,
+    audioStreamPlayer,
+    barHeight,
+    heardTime,
+    mp3Rate,
+    sampleLengthText,
+    sampleSizeText,
+} from '../../app/static/js/components/audioStreamPlayer.js';
 import { geolocationMap } from '../../app/static/js/components/geolocationMap.js';
 import { powerSummary, recentBlock } from '../../app/static/js/components/powerSummary.js';
 import { radiotrackingSummary } from '../../app/static/js/components/radiotrackingSummary.js';
@@ -221,37 +229,18 @@ test('audio player: periodic checks do not flash the "checking" state, manual on
     assert.equal(player.checkingStream, false);
 });
 
-test('audio player: pausing disconnects after 5 s, playing reconnects', t => {
-    const browser = installBrowser();
-    t.after(browser.restore);
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    const audio = { paused: false, src: '/stream.mp3', pause() { this.paused = true; }, load() {}, play: () => Promise.resolve() };
-    const player = audioStreamPlayer();
-    player.$refs = { audioPlayer: audio };
 
-    player.handleAudioPause();
-    t.mock.timers.tick(4999);
-    assert.equal(player.audioConnected, true);
-    t.mock.timers.tick(1);
-    assert.equal(player.audioConnected, false);
 
-    player.handleAudioPlay(); // the user presses play on the disconnected stream
-    assert.equal(player.audioConnected, true);
-    assert.match(audio.src, /^\/stream\.mp3\?\d+$/);
-});
 
-test('audio player: playing before the 5 s are over keeps the connection', t => {
-    const browser = installBrowser();
-    t.after(browser.restore);
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    const player = audioStreamPlayer();
-    player.$refs = { audioPlayer: { pause() {}, load() {}, play: () => Promise.resolve() } };
-    player.handleAudioPause();
-    t.mock.timers.tick(3000);
-    player.handleAudioPlay();
-    t.mock.timers.tick(10000);
-    assert.equal(player.audioConnected, true);
-});
+
+
+
+
+
+
+
+
+
 
 // A smartsolard `cached` reply (as on tsos-vhf-17f33a94): adverts a moment
 // ago, GATT 40 s ago, no cable
@@ -456,4 +445,175 @@ test('formatResetReason names the cause and hides an unknown one', () => {
     assert.equal(formatResetReason({ reason: 'power_loss_or_crash' }), 'Power loss or crash');
     assert.equal(formatResetReason({ reason: null }), '');
     assert.equal(formatResetReason(null), '');
+});
+
+
+// --- the live audio player ---------------------------------------------------------------------
+
+/** The hidden <audio> element (the MP3 fallback): play() and pause() fire their events, as a browser's do. */
+function fakeAudio() {
+    const listeners = {};
+    const audio = {
+        paused: true,
+        src: null,
+        volume: 1,
+        addEventListener: (event, handler) => { listeners[event] = handler; },
+        removeEventListener: event => { delete listeners[event]; },
+        emit(event) { listeners[event]?.(); },
+        play() { audio.paused = false; audio.emit('play'); return Promise.resolve(); },
+        pause() { if (!audio.paused) { audio.paused = true; audio.emit('pause'); } },
+        getAttribute: name => (name === 'src' ? audio.src : null),
+        removeAttribute(name) { if (name === 'src') audio.src = null; },
+        load() {},
+    };
+    return audio;
+}
+
+function playerWith(audio, inactive) {
+    const player = audioStreamPlayer(inactive);
+    player.$refs = { audioPlayer: audio };
+    player.init();
+    return player;
+}
+
+/** Globals of a browser that decodes Ogg Opus; the AudioContext records what is made of it. */
+function withOpus(t) {
+    const names = ['AudioContext', 'OfflineAudioContext'];
+    const saved = Object.fromEntries(names.map(name => [name, globalThis[name]]));
+    t.after(() => Object.assign(globalThis, saved));
+    globalThis.OfflineAudioContext = class { decodeAudioData() { return Promise.resolve({ length: 960 }); } };
+    globalThis.AudioContext = class {
+        constructor(options) { this.options = options; this.currentTime = 0; this.destination = {}; }
+        createGain() { return { gain: { value: 1 }, connect() {} }; }
+        resume() { return Promise.resolve(); }
+        close() {}
+    };
+}
+
+test('audio player: without Opus, the <audio> element plays the MP3 stream; pause closes it', async t => {
+    const browser = installBrowser();
+    t.after(browser.restore);
+    const audio = fakeAudio();
+    const player = playerWith(audio);
+    t.after(() => player.destroy());
+    await tick();
+    assert.equal(player.opus, false, 'no Opus decoding in Node');
+    assert.equal(player.badgeText, 'Ready');
+
+    player.toggle();
+    assert.match(audio.src, /^\/stream\.mp3\?t=\d+$/);
+    assert.equal(player.state, 'connecting');
+    audio.emit('playing');
+    assert.equal(player.badgeText, 'Live');
+    assert.equal(heardTime(), null, 'the fallback does not know the delay');
+    audio.emit('waiting');
+    assert.equal(player.badgeText, 'Buffering');
+
+    audio.pause(); // the system's media keys
+    assert.equal(player.state, 'idle');
+    assert.equal(audio.src, null, 'the connection is closed');
+});
+
+test('audio player: a stream that fails is shown as failed', async t => {
+    const browser = installBrowser();
+    t.after(browser.restore);
+    const audio = fakeAudio();
+    const player = playerWith(audio);
+    t.after(() => player.destroy());
+    const warn = t.mock.method(console, 'warn', () => {});
+    player.start();
+    audio.emit('error');
+    assert.equal(player.state, 'failed');
+    assert.equal(player.badgeText, 'Failed');
+    assert.equal(warn.mock.callCount(), 1);
+});
+
+test('audio player: only one plays; starting another stops the first', async t => {
+    const browser = installBrowser();
+    t.after(browser.restore);
+    const [first, second] = [fakeAudio(), fakeAudio()];
+    const a = playerWith(first);
+    const b = playerWith(second);
+    t.after(() => { a.destroy(); b.destroy(); });
+    a.start();
+    b.start();
+    assert.equal(a.state, 'idle');
+    assert.equal(first.src, null);
+    assert.equal(b.state, 'connecting');
+});
+
+test('audio player: with Opus it asks for /stream.opus with a short burst, and not the <audio> element', async t => {
+    const browser = installBrowser();
+    t.after(browser.restore);
+    withOpus(t);
+    const audio = fakeAudio();
+    const player = playerWith(audio);
+    t.after(() => player.destroy());
+    await tick();
+    await tick();
+    assert.equal(player.opus, true);
+    assert.equal(player.formatText, 'Opus');
+    assert.ok(browser.calls.some(c => c.url === '/stream.opus' && c.method === 'HEAD'), 'soundscapepipe is asked whether it sends Opus');
+
+    t.mock.method(console, 'warn', () => {});
+    player.start();
+    await tick();
+    assert.equal(audio.src, null, 'the element stays unused');
+    assert.ok(browser.calls.some(c => /^\/stream\.opus\?burst=0\.3&t=\d+$/.test(c.url)), 'the Opus stream, with START_S at once');
+    assert.equal(player.state, 'failed', 'the fake fetch has no body: the player reports it');
+});
+
+test('audio player: volume is kept, and muting toggles it', t => {
+    const browser = installBrowser();
+    t.after(browser.restore);
+    const audio = fakeAudio();
+    const player = playerWith(audio);
+    t.after(() => player.destroy());
+    player.setVolume('0.4');
+    assert.equal(audio.volume, 0.4);
+    assert.equal(player.volumeIcon, 'fa-volume-low');
+    player.toggleMute();
+    assert.equal(audio.volume, 0);
+    assert.equal(player.volumeIcon, 'fa-volume-xmark');
+    player.toggleMute();
+    assert.equal(audio.volume, 1);
+});
+
+test('audio player: does nothing on the server', t => {
+    const browser = installBrowser();
+    t.after(browser.restore);
+    serverModeManager.enabled = true;
+    playerWith(fakeAudio());
+    assert.deepEqual(browser.calls, []);
+});
+
+test('audio player: the stream format, and the samples with their sizes', async t => {
+    const browser = installBrowser();
+    t.after(browser.restore);
+    browser.respond({ match: /\/api\/soundscapepipe$/, body: { sample_rate: 384000, channels: 2 } });
+    const player = playerWith(fakeAudio());
+    t.after(() => player.destroy());
+    await tick();
+    assert.equal(player.formatText, 'MP3, 48 kHz (input 384 kHz: the audible band only)');
+    assert.equal(player.sampleFormat, 'flac', "soundscapepipe's default");
+    assert.equal(player.sampleLabel(10), '10 s (up to 15 MB)', 'FLAC: at most the size of WAV');
+    assert.deepEqual(player.lengths, [10, 30, 60]);
+    player.config = { ...player.config, soundfile_format: 'WAV' };
+    assert.equal(player.sampleLabel(10), '10 s (15 MB)');
+    player.config = { ...player.config, soundfile_format: 'ogg' };
+    assert.equal(player.sampleSupported, false);
+    assert.match(player.sampleTitle, /No samples in OGG/);
+    assert.equal(player.sampleHref(60), '/api/soundscapepipe/sample?seconds=60');
+    assert.equal(mp3Rate(44100), 44100);
+    assert.equal(mp3Rate(250000), null);
+    assert.equal(sampleSizeText(10, { sample_rate: 48000, channels: 1, audio_format: 'S32_LE' }), '1.9 MB');
+    assert.equal(sampleSizeText(10, null), '');
+    assert.equal(sampleLengthText(60), '1 min');
+});
+
+test('audio player: the spectrum has a fixed scale, 0 dBFS at the top', () => {
+    assert.equal(barHeight(0), 1);
+    assert.equal(barHeight(6), 1, 'clipped at the top');
+    assert.equal(barHeight(SPECTRUM_FLOOR_DB / 2), 0.5);
+    assert.equal(barHeight(SPECTRUM_FLOOR_DB - 10), 0, 'and at the bottom');
 });

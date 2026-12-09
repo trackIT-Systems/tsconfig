@@ -38,7 +38,7 @@ const EXPECTED = {
     radiotrackingSummary: ['radiotrackingConfig', 'radiotrackingLoading', 'destroy'],
     powerSummary: ['title', 'powerDevice', 'powerBlock', 'powerReading', 'powerReadError', 'powerGroups', 'formatPowerValue', 'readNow', 'destroy'],
     soundscapepipeSummary: ['soundscapepipeConfig', 'soundscapepipeLoading', 'soundscapepipeService', 'getDetectorTasks', 'getRecordingGroups', 'destroy'],
-    audioStreamPlayer: ['streamAvailable', 'checkingStream', 'audioConnected', 'checkStreamAvailability', 'handleAudioPause', 'handleAudioPlay', 'disconnectAudio', 'reconnectAudio', 'destroy'],
+    audioStreamPlayer: ['serverMode', 'streamAvailable', 'checkingStream', 'checkStreamAvailability', 'state', 'isOn', 'canPlay', 'toggle', 'badgeText', 'badgeClass', 'infoText', 'hintText', 'volume', 'volumeIcon', 'setVolume', 'toggleMute', 'lengths', 'sampleHref', 'sampleLabel', 'sampleFormat', 'sampleSupported', 'sampleTitle', 'destroy'],
     tslocationConfig: ['serverMode', 'config', 'fields', 'placeholder', 'saveConfig', 'saveAndRestartService', 'deployConfig', 'serviceStatus', 'streamLogs', 'destroy'],
     tsupdateConfig: ['serverMode', 'saveConfig', 'saveAndRestartService', 'deployConfig', 'serviceStatus', 'streamLogs', 'destroy'],
     userconfConfig: ['serverMode', 'showMessage', 'setPassword'],
