@@ -174,18 +174,17 @@ export function shellViewer() {
                 try {
                     // Use the fit addon for proper terminal sizing
                     this.fitAddon.fit();
-                    
-                    // Get the new dimensions
-                    const dimensions = this.fitAddon.proposeDimensions();
-                    if (dimensions) {
-                        // Send resize information to the backend PTY
-                        if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
-                            this.websocket.send(JSON.stringify({
-                                type: 'resize',
-                                cols: dimensions.cols,
-                                rows: dimensions.rows
-                            }));
-                        }
+
+                    // Tell the backend PTY the size the terminal has now. Not a
+                    // second proposeDimensions(): measured again right after
+                    // fit(), it can come out a column wider than what fit() set,
+                    // and full-screen programs then wrap every line.
+                    if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
+                        this.websocket.send(JSON.stringify({
+                            type: 'resize',
+                            cols: this.terminal.cols,
+                            rows: this.terminal.rows
+                        }));
                     }
                 } catch (error) {
                     console.warn('Error fitting terminal:', error);
