@@ -7,6 +7,8 @@ and this project uses [Calendar Versioning](https://calver.org/) (`YYYY.M.PATCH`
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-10
+
 ### Security
 
 - Config deployment by ecohub works again in tracker mode. Since the operator login, ecohub's version check (`GET /api/configs/`) and bundle upload (`POST /api/configs.zip`), which carry no credentials, were refused with 401. Requests from the addresses in the new `deploy.hosts` setting of `tsconfig.yml` (default `172.16.0.1`, the WireGuard server; a device config without the section uses the shipped one, `[]` turns it off) may make exactly these two requests without login; everything else, including the bundle download `GET /api/configs.zip`, still needs one. The address is Caddy's `X-Forwarded-For`, which Caddy overwrites, and must be a single value (`is_trusted_deployer` in `app/auth/session.py`). Uploads are logged at INFO with the address
