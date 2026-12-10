@@ -4,8 +4,8 @@
 [metadata]
 groups = ["default", "ble", "ble-client", "dev", "server", "testclient", "tracker"]
 strategy = ["inherit_metadata"]
-lock_version = "4.5.1"
-content_hash = "sha256:c939bfb36fb54aa01650799e2b39de6f1d71c64507e60f0a8b0fa33d19316f2a"
+lock_version = "4.6.0"
+content_hash = "sha256:79d7ef04bf96580cf3a1521d127ed368ea290a34e23081479c60b8b416078566"
 
 [[metadata.targets]]
 requires_python = ">=3.12"

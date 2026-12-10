@@ -8,6 +8,7 @@ response."""
 import asyncio
 import importlib
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi import FastAPI, WebSocket
@@ -170,6 +171,45 @@ class TestServerModeTokenRefresh:
         cookies = response.headers.get_list("set-cookie")
         assert any(c.startswith("auth_token=new-token") for c in cookies)
         assert any(c.startswith("refresh_token=rotated") for c in cookies)
+
+
+class TestServerModeLoginRedirect:
+    """A browser without a valid session is sent to the OIDC login with the
+    whole page URL as return_to, including the page's own query string (#30)."""
+
+    class RejectingHandler:
+        async def validate_token(self, token):
+            raise ValueError("expired")
+
+    @pytest.fixture
+    def client(self, monkeypatch):
+        monkeypatch.setattr(config_loader, "is_server_mode", lambda: True)
+        monkeypatch.setattr(auth_middleware.oidc_config, "is_configured", lambda: True)
+        oidc_handler_module = importlib.import_module("app.auth.oidc_handler")
+        monkeypatch.setattr(oidc_handler_module, "get_oidc_handler", lambda: self.RejectingHandler())
+
+        app = FastAPI()
+
+        @app.get("/")
+        async def page():
+            return {}
+
+        app.add_middleware(AuthenticationMiddleware)
+        return TestClient(app, follow_redirects=False)
+
+    @pytest.mark.parametrize("auth_header", [None, "Bearer expired"], ids=["no-token", "invalid-token"])
+    def test_return_to_keeps_the_page_query_string(self, client, auth_header):
+        headers = {"Accept": "text/html"}
+        if auth_header:
+            headers["Authorization"] = auth_header
+        response = client.get("/?project=2027&config_group=fsk", headers=headers)
+
+        assert response.status_code == 302
+        location = urlsplit(response.headers["location"])
+        assert location.path.endswith("/auth/login")
+        params = parse_qs(location.query)
+        assert list(params) == ["return_to"]
+        assert params["return_to"] == ["http://testserver/?project=2027&config_group=fsk"]
 
 
 class TestProxyHeaders:

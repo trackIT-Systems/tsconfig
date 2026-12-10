@@ -236,6 +236,17 @@ class AuthenticationMiddleware:
             return Proceed(decorate=lambda response: set_session_cookie(response, request))
         return Proceed()
 
+    def _oidc_login_redirect_url(self, request: HTTPConnection) -> str:
+        """The OIDC login URL that returns to the requested page afterwards.
+
+        The page URL (the public one from ProxyHeadersMiddleware if available)
+        is percent-encoded as a whole, so its own query string (e.g.
+        `?project=..&config_group=..`) stays part of `return_to` instead of
+        becoming parameters of /auth/login.
+        """
+        return_to = getattr(request.state, "public_url", str(request.url))
+        return f"{self.base_url}/auth/login?return_to={quote(return_to, safe='')}"
+
     def _is_browser_request(self, request: HTTPConnection) -> bool:
         """
         Detect if request is from a browser (vs API client).
@@ -315,12 +326,7 @@ class AuthenticationMiddleware:
         if not token:
             # No token provided
             if self._is_browser_request(request):
-                # Redirect to login page
-                login_url = f"{self.base_url}/auth/login"
-                # Include return_to parameter to redirect back after login
-                return_to = getattr(request.state, "public_url", str(request.url))
-                redirect_url = f"{login_url}?return_to={return_to}"
-                return RedirectResponse(url=redirect_url, status_code=302)
+                return RedirectResponse(url=self._oidc_login_redirect_url(request), status_code=302)
             else:
                 # API request, return 401
                 return Response(
@@ -451,12 +457,7 @@ class AuthenticationMiddleware:
 
             # Refresh failed or no refresh token available - redirect/return error
             if self._is_browser_request(request):
-                # Redirect to login page
-                login_url = f"{self.base_url}/auth/login"
-                # Use public URL from proxy middleware if available, otherwise use request.url
-                return_to = getattr(request.state, "public_url", str(request.url))
-                redirect_url = f"{login_url}?return_to={return_to}"
-                return RedirectResponse(url=redirect_url, status_code=302)
+                return RedirectResponse(url=self._oidc_login_redirect_url(request), status_code=302)
             else:
                 # API request, return 401
                 return Response(

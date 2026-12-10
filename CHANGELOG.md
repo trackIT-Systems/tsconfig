@@ -88,6 +88,7 @@ and this project uses [Calendar Versioning](https://calver.org/) (`YYYY.M.PATCH`
 
 ### Fixed
 
+- Server mode: a config group link (ecohub's "Configure", `?project=<p>&config_group=<g>`) opened the project's first group when the user had to log in first. The login redirect put the page URL into `return_to` unencoded, so `config_group` became a parameter of `/auth/login` and was dropped. The page URL is now percent-encoded (#30)
 - Full-screen programs in the web shell (e.g. `tsflash tui`) wrapped every line until the browser window was resized: the shell told the device a terminal one column wider than it showed. It now sends the size the terminal was fitted to
 - Radiotracking settings could not be saved: the page still had the Dashboard section (host, port, max signals), and its `required` fields were empty for a `radiotracking.ini` without `[dashboard]`. The browser blocked the submit silently, because the fields are hidden outside expert mode. The dashboard is gone from the page, the API (`/api/radiotracking` and `/validate` no longer take a `dashboard` object), the validation and the default `radiotracking.ini`. A `[dashboard]` section in an existing file is not shown or validated, and the next save leaves it out
 - The Updates page's Save sent the persist timeout and update countdown unconverted (only Save & Restart converted them from HH:MM), so changing them and pressing Save did not change the config
