@@ -1,15 +1,39 @@
 """Cmdline configuration management."""
 
+import re
 from pathlib import Path
 from typing import Any
 
 from app.configs import BaseConfig
 
+BOOT_DIR = Path("/boot/firmware")
+
+_OS_PREFIX_RE = re.compile(r"^\s*os_prefix\s*=\s*(slot-[^/\s]+)/\s*$", re.MULTILINE)
+
+
+def active_cmdline_path(boot_dir: Path = BOOT_DIR) -> Path:
+    """The cmdline.txt the firmware reads on a regular boot.
+
+    With boot slots (tsupdate, tsOS-base#38), config.txt is a dispatcher with
+    os_prefix=slot-<label>/ and the firmware reads slot-<label>/cmdline.txt.
+    Without slots it is the top-level cmdline.txt.
+    """
+    try:
+        matches = _OS_PREFIX_RE.findall((boot_dir / "config.txt").read_text(encoding="utf-8"))
+    except OSError:
+        matches = []
+    if matches:
+        slot_cmdline = boot_dir / matches[-1] / "cmdline.txt"
+        if slot_cmdline.is_file():
+            return slot_cmdline
+    return boot_dir / "cmdline.txt"
+
 
 class CmdlineConfig(BaseConfig):
     """Cmdline.txt configuration management.
 
-    This file contains kernel boot parameters and is written to /boot/firmware/cmdline.txt.
+    This file contains kernel boot parameters and is written to /boot/firmware/cmdline.txt,
+    or to the active boot slot's cmdline.txt (slot-<label>/cmdline.txt) on a slotted boot partition.
 
     When updating, only parameters listed in CONFIGURABLE_PARAMETERS are modified,
     while all other parameters are preserved from the existing file.
@@ -30,7 +54,7 @@ class CmdlineConfig(BaseConfig):
     @property
     def config_file(self) -> Path:
         """Return the configuration file path."""
-        return Path("/boot/firmware/cmdline.txt")
+        return active_cmdline_path()
 
     def _parse_cmdline(self, content: str) -> dict[str, str]:
         """Parse cmdline content into a dictionary of parameters.
