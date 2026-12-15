@@ -27,6 +27,9 @@ two plain path segments.
 
 ### Added
 
+- tstelemetry: `journal.ignore` in `tstelemetry.yml` drops known noise (by unit and/or identifier,
+  and a regular expression on the message) before it is published; `journalstats` counts it in a
+  new column `ignored` (#26).
 - USB drives under the disk usage on the status page: a drive that is not used for `/data` (and
   why, e.g. FAT32), is being checked, or whose check repaired errors gets one line, read from
   tsOS-base's `tsos-usb-data` (`GET /api/storage/usb`). An unused drive has a "Format as exFAT"
@@ -35,6 +38,11 @@ two plain path segments.
   `tsos-usb-data` has seen) (tsOS-base#79).
 
 ### Fixed
+
+- tstelemetry: a journal message that keeps repeating no longer costs two MQTT messages every
+  10 minutes forever. When its window ends with repeats, the count is sent and the window stays
+  open, twice as long each time up to `repeat_window_max` (24 h): about 8 messages a day instead
+  of 288. Before, the next repeat opened a new window and was sent again with `repeated: 0` (#26).
 
 - Saving the soundscapepipe settings no longer deletes the keys the page doesn't edit, such as
   `confidence` (also per group), `pre_s`, `lat`/`lon`, `input_device` or the `mqtt` keys. The file

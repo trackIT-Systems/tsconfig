@@ -8,11 +8,12 @@ settings class, so its default interval also applies when the file sets only
 `enabled`.
 """
 
+import re
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_CONFIG = Path("/etc/tsconfig/tstelemetry.yml")
 
@@ -74,6 +75,12 @@ class JournalLimits(_Strict):
     """How many journal entries of one level are published; see docs/logging.md, "Limits"."""
 
     repeat_window: int = Field(600, ge=0, le=86400, description="Seconds in which a repeated message is sent once")
+    repeat_window_max: int = Field(
+        86400,
+        ge=0,
+        le=604800,
+        description="Longest window: a message that keeps repeating doubles its window up to this",
+    )
     burst: int = Field(10, ge=0, le=10000, description="Entries per unit sent at once before `rate` applies")
     rate: float = Field(60, gt=0, le=86400, description="Seconds per entry and unit after the burst")
     budget: int = Field(100, ge=0, le=100000, description="Entries per hour for the whole station")
@@ -84,10 +91,38 @@ class JournalLimitOverrides(_Strict):
     """The limits of one level that differ from the default ones."""
 
     repeat_window: int | None = Field(None, ge=0, le=86400)
+    repeat_window_max: int | None = Field(None, ge=0, le=604800)
     burst: int | None = Field(None, ge=0, le=10000)
     rate: float | None = Field(None, gt=0, le=86400)
     budget: int | None = Field(None, ge=0, le=100000)
     max_length: int | None = Field(None, ge=16, le=65536)
+
+
+class JournalIgnore(_Strict):
+    """Journal entries that are not published (known noise); they stay in the local journal and
+    are counted as `ignored` in journalstats. Every field given must match."""
+
+    unit: str | None = Field(None, description="Unit as in the topic, e.g. 'kernel' or 'tsschedule'")
+    identifier: str | None = Field(None, description="SYSLOG_IDENTIFIER")
+    message: str | None = Field(None, description="Regular expression searched in the message")
+
+    @model_validator(mode="after")
+    def _check(self) -> "JournalIgnore":
+        if self.unit is None and self.identifier is None and self.message is None:
+            raise ValueError("an ignore rule needs unit, identifier or message")
+        if self.message is not None:
+            try:
+                re.compile(self.message)
+            except re.error as e:
+                raise ValueError(f"invalid message pattern {self.message!r}: {e}") from e
+        return self
+
+    def matches(self, unit: str, identifier: str, message: str) -> bool:
+        return (
+            (self.unit is None or self.unit == unit)
+            and (self.identifier is None or self.identifier == identifier)
+            and (self.message is None or re.search(self.message, message) is not None)
+        )
 
 
 class JournalSettings(_Strict):
@@ -98,6 +133,7 @@ class JournalSettings(_Strict):
     level: Level = "info"
     limits: JournalLimits = Field(default_factory=JournalLimits)
     levels: dict[Level, JournalLimitOverrides] = Field(default_factory=dict)
+    ignore: list[JournalIgnore] = Field(default_factory=list)
 
     def limits_for(self, level: Level) -> JournalLimits:
         override = self.levels.get(level)

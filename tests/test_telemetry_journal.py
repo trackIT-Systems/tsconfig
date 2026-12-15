@@ -87,7 +87,9 @@ def test_burst_then_rate():
     assert [len(offer(n, 0)) for n in range(4)] == [1, 1, 0, 0]
     assert len(offer(4, 59)) == 0
     assert len(offer(5, 61)) == 1
-    assert limiter.counts.take() == [{"unit": "tsschedule", "level": "warning", "entries": 6, "dropped": 3}]
+    assert limiter.counts.take() == [
+        {"unit": "tsschedule", "level": "warning", "entries": 6, "dropped": 3, "ignored": 0}
+    ]
     assert limiter.counts.take() == []
 
 
@@ -114,8 +116,61 @@ def test_repeats_are_merged_and_counted():
 
     [(entry, repeated)] = limiter.flush(600)
     assert (entry.cursor, repeated) == ("c3", 2)
-    # The window is closed: the same message is new again
-    assert limiter.offer(parse_entry(line(cursor="c4")), 601)[0][1] == 0
+    # It repeated, so the window stays open (twice as long): the same message is merged again
+    assert limiter.offer(parse_entry(line(cursor="c4")), 601) == []
+    # A window without repeats closes it: the message is new again
+    [(entry, repeated)] = limiter.flush(600 + 1200)
+    assert (entry.cursor, repeated) == ("c4", 1)
+    assert limiter.flush(600 + 1200 + 2400) == []
+    assert limiter.offer(parse_entry(line(cursor="c5")), 4300)[0][1] == 0
+
+
+def test_a_message_that_never_stops_costs_a_few_messages_a_day():
+    """Every 10.5 s for a day (the Bluetooth error in #26): windows of 10, 20, 40 ... min, capped at 24 h."""
+    limiter = Limiter(settings(repeat_window=600, repeat_window_max=86400, burst=1000, budget=100000))
+    published = []
+    now = 0.0
+    while now < 86400:
+        published += limiter.offer(parse_entry(line(message="Bluetooth: hci0: Opcode 0x2005 failed: -16")), now)
+        now += 10.5
+    published += limiter.flush(now)
+
+    # the first one, then one count per window (600, 1200, ... s); 288 per day before
+    assert [repeated for _, repeated in published][:2] == [0, 57]
+    assert len(published) <= 9
+    assert sum(1 for _, repeated in published if repeated == 0) == 1
+
+
+def test_the_window_does_not_grow_beyond_the_cap():
+    limiter = Limiter(settings(repeat_window=600, repeat_window_max=1200))
+    limiter.offer(parse_entry(line()), 0)
+    for window_end in (600, 1800, 3000, 4200):  # 600, then 1200 each
+        limiter.offer(parse_entry(line()), window_end - 1)
+        assert [r for _, r in limiter.flush(window_end)] == [1]
+
+
+def test_ignored_entries_are_not_published_but_counted():
+    journal = JournalSettings.model_validate(
+        {"ignore": [{"unit": "kernel", "message": "^Bluetooth: hci0: Opcode 0x2005 failed"}]}
+    )
+    limiter = Limiter(journal)
+
+    noise = parse_entry(
+        line(message="Bluetooth: hci0: Opcode 0x2005 failed: -16", priority=3, unit="", SYSLOG_IDENTIFIER="kernel")
+    )
+    other = parse_entry(
+        line(message="Bluetooth: hci0: something else", priority=3, unit="", SYSLOG_IDENTIFIER="kernel")
+    )
+    assert noise.unit == "kernel"
+    assert limiter.offer(noise, 0) == []
+    assert len(limiter.offer(other, 1)) == 1
+    assert limiter.counts.take() == [{"unit": "kernel", "level": "err", "entries": 2, "dropped": 0, "ignored": 1}]
+
+
+@pytest.mark.parametrize("rule", [{}, {"message": "("}, {"unit": "kernel", "colour": "red"}])
+def test_invalid_ignore_rules_are_refused(rule):
+    with pytest.raises(ValueError):
+        JournalSettings.model_validate({"ignore": [rule]})
 
 
 def test_messages_are_merged_after_shortening():
@@ -149,7 +204,9 @@ async def test_journalstats_needs_the_journal():
     collector.counts = limiter.counts
     collector.check()
     limiter.offer(parse_entry(line()), 0)
-    assert await collector.collect() == [{"unit": "tsschedule", "level": "warning", "entries": 1, "dropped": 0}]
+    assert await collector.collect() == [
+        {"unit": "tsschedule", "level": "warning", "entries": 1, "dropped": 0, "ignored": 0}
+    ]
 
 
 @pytest.fixture

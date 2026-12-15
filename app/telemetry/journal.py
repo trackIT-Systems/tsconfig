@@ -143,21 +143,29 @@ class TokenBucket:
 
 
 class JournalCounts:
-    """Entries read and dropped per unit and level since the last `take()`, for the journalstats collector."""
+    """Entries read, dropped by the limits and ignored (journal.ignore) per unit and level since the
+    last `take()`, for the journalstats collector."""
 
     def __init__(self) -> None:
         self._counts: dict[tuple[str, str], list[int]] = {}
 
-    def add(self, unit: str, level: str, entries: int = 0, dropped: int = 0) -> None:
-        counts = self._counts.setdefault((unit, level), [0, 0])
+    def add(self, unit: str, level: str, entries: int = 0, dropped: int = 0, ignored: int = 0) -> None:
+        counts = self._counts.setdefault((unit, level), [0, 0, 0])
         counts[0] += entries
         counts[1] += dropped
+        counts[2] += ignored
 
     def take(self) -> list[dict[str, Any]]:
         counts, self._counts = self._counts, {}
         keys = sorted(counts, key=lambda key: (key[0], LEVELS.index(key[1])))
         return [
-            {"unit": unit, "level": level, "entries": counts[unit, level][0], "dropped": counts[unit, level][1]}
+            {
+                "unit": unit,
+                "level": level,
+                "entries": counts[unit, level][0],
+                "dropped": counts[unit, level][1],
+                "ignored": counts[unit, level][2],
+            }
             for unit, level in keys
         ]
 
@@ -166,6 +174,8 @@ class JournalCounts:
 class _Window:
     end: float
     last: Entry
+    # seconds this window lasts; doubled each time the message is still repeating
+    length: float
     repeats: int = 0
 
 
@@ -203,18 +213,35 @@ class Limiter:
         return False
 
     def flush(self, now: float) -> list[tuple[Entry, int]]:
-        """The merged runs whose window has ended."""
+        """The merged runs whose window has ended.
+
+        A run that repeated in its window sends its count and keeps the window, twice as long (up
+        to `repeat_window_max`), so a message that never stops costs a few messages a day instead
+        of two per window. The message counts as new again only after a window without repeats.
+        """
         published = []
         for key, window in list(self._windows.items()):
             if now < window.end:
                 continue
-            del self._windows[key]
-            if window.repeats and self._admit(window.last, now, window.repeats):
+            if not window.repeats:
+                del self._windows[key]
+                continue
+            if self._admit(window.last, now, window.repeats):
                 published.append((window.last, window.repeats))
+            limits = self._limits(window.last.level)
+            window.length = min(window.length * 2, max(limits.repeat_window_max, limits.repeat_window))
+            window.end = now + window.length
+            window.repeats = 0
         return published
+
+    def _ignored(self, entry: Entry) -> bool:
+        return any(rule.matches(entry.unit, entry.identifier, entry.message) for rule in self.settings.ignore)
 
     def offer(self, entry: Entry, now: float) -> list[tuple[Entry, int]]:
         published = self.flush(now)
+        if self._ignored(entry):
+            self.counts.add(entry.unit, entry.level, entries=1, ignored=1)
+            return published
         self.counts.add(entry.unit, entry.level, entries=1)
         limits = self._limits(entry.level)
         entry = replace(entry, message=shorten(entry.message, limits.max_length))
@@ -225,7 +252,7 @@ class Limiter:
             window.last = entry
             return published
         if limits.repeat_window and len(self._windows) < MAX_WINDOWS:
-            self._windows[key] = _Window(end=now + limits.repeat_window, last=entry)
+            self._windows[key] = _Window(end=now + limits.repeat_window, last=entry, length=limits.repeat_window)
         if self._admit(entry, now, 1):
             published.append((entry, 0))
         return published

@@ -1,4 +1,5 @@
-"""How many journal entries each unit logged per level, and how many the limits held back.
+"""How many journal entries each unit logged per level, how many the limits held back, and how many
+were ignored (journal.ignore).
 
 The counts come from the journal source (app.telemetry.journal), so this
 collector needs it to run; with `journal.enabled` off it is skipped.
@@ -10,7 +11,7 @@ from app.telemetry.journal import JournalCounts
 
 class JournalStatsCollector(Collector):
     name = "journalstats"
-    columns = ("unit", "level", "entries", "dropped")
+    columns = ("unit", "level", "entries", "dropped", "ignored")
     # Set by the daemon when it follows the journal
     counts: JournalCounts | None = None
 
