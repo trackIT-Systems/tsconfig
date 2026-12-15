@@ -83,7 +83,7 @@ class SpeciesGroup(BaseModel):
 
     ratio: float | None = Field(None, ge=0.0, le=1.0)
     maximize_confidence: bool | None = None
-    length_s: int | None = Field(None, gt=0)
+    length_s: float | None = Field(None, gt=0)
     species: list[str] = Field(default_factory=list)
 
 
@@ -110,8 +110,8 @@ class SoundscapepipeConfigUpdate(BaseModel):
 
     # Recording section
     ratio: float | None = Field(None, ge=0.0, le=1.0)
-    length_s: int | None = Field(None, gt=0)
-    soundfile_limit: int | None = Field(None, gt=0)
+    length_s: float | None = Field(None, gt=0)
+    soundfile_limit: float | None = Field(None, gt=0)
     soundfile_format: str | None = None
     maximize_confidence: bool | None = None
 
@@ -141,6 +141,35 @@ async def get_soundscapepipe(
 
 
 # Override methods to use our specific model
+def keep_unmodeled_keys(update: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    """The update, plus every key of the current config that the page does not edit.
+
+    The page sends its whole state, so a key it models but leaves out was removed on purpose
+    (e.g. no output device) and stays removed. Keys it doesn't model (confidence, pre_s, lat/lon,
+    input_device, the mqtt keys, ...) are kept as they are in the file, also per group of the same
+    name; before, a save wrote the file from the page's keys alone and dropped them (#24).
+    """
+    merged = {k: v for k, v in current.items() if k not in SoundscapepipeConfigUpdate.model_fields}
+    merged.update(update)
+    current_groups = current.get("groups") if isinstance(current.get("groups"), dict) else {}
+    if isinstance(update.get("groups"), dict):
+        merged["groups"] = {}
+        for name, group in update["groups"].items():
+            old = current_groups.get(name) if isinstance(current_groups.get(name), dict) else {}
+            kept = {k: v for k, v in old.items() if k not in SpeciesGroup.model_fields}
+            merged["groups"][name] = {**kept, **group}
+    return merged
+
+
+def _current_config(config_group: str | None) -> dict[str, Any]:
+    """The config as it is in the file, or empty if there is none (or it can't be read)."""
+    try:
+        current = soundscapepipe_router.get_config_instance(config_group).load()
+    except (FileNotFoundError, ValueError, TypeError, OSError):
+        return {}
+    return current if isinstance(current, dict) else {}
+
+
 @router.put("")
 async def update_soundscapepipe(
     config: SoundscapepipeConfigUpdate,
@@ -149,6 +178,7 @@ async def update_soundscapepipe(
     config_dict = config.model_dump(exclude_none=True)
     if config_dict.get("output_device_match") == "none":
         config_dict.pop("output_device_match", None)
+    config_dict = keep_unmodeled_keys(config_dict, _current_config(config_group))
     return await soundscapepipe_router.update_config_helper(config_dict, config_group)
 
 

@@ -145,26 +145,6 @@ class SoundscapepipeConfig(BaseConfig):
             except (ValueError, TypeError):
                 errors.append("Channels must be a valid integer")
 
-        # Validate input length
-        input_length_s = config.get("input_length_s")
-        if input_length_s is not None:
-            try:
-                length = float(input_length_s)
-                if not (0.1 <= length <= 1.0):
-                    errors.append("Input length must be between 0.1 and 1.0 seconds")
-            except (ValueError, TypeError):
-                errors.append("Input length must be a valid number")
-
-        # Validate channels
-        channels = config.get("channels")
-        if channels is not None:
-            try:
-                channel_count = int(channels)
-                if channel_count not in [1, 2]:
-                    errors.append("Channels must be 1 or 2")
-            except (ValueError, TypeError):
-                errors.append("Channels must be a valid integer")
-
         # Validate detectors
         detectors = config.get("detectors", {})
         if not isinstance(detectors, dict):

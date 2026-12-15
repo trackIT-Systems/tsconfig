@@ -16,6 +16,16 @@ and this project uses [Calendar Versioning](https://calver.org/) (`YYYY.M.PATCH`
   (`POST /api/storage/usb/<disk>/format`, privileged op `format-usb`, only for USB drives
   `tsos-usb-data` has seen) (tsOS-base#79).
 
+### Fixed
+
+- Saving the soundscapepipe settings no longer deletes the keys the page doesn't edit, such as
+  `confidence` (also per group), `pre_s`, `lat`/`lon`, `input_device` or the `mqtt` keys. The file
+  was written from the page's keys alone; now the keys the page doesn't model are kept from the
+  file, per group by name (#24).
+- The soundscapepipe validation reported an invalid input length or channel count twice, and
+  `length_s` and `soundfile_limit` (also per group) only took whole numbers, while soundscapepipe
+  reads floats (#25, in part).
+
 ## [2026.12.1] - 2026-12-10
 
 ### Security
