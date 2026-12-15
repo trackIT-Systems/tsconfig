@@ -9,8 +9,11 @@ and creates the GitHub release only when it does and this file has a section for
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-15
+
 ### Changed
 
+- Server image: based on `python:3.13-slim-trixie` (with `apt-get upgrade`) instead of `python:3.13-trixie`, 365 MB instead of 1.75 GB, without fixable HIGH or CRITICAL findings in the image scan (was 1 CRITICAL, 172 HIGH) (trackIT-Systems/backend#59). Every image carries an SBOM and build provenance, also in zot (trackIT-Systems/backend#57).
 - A release tag must equal `version` in `pyproject.toml` and have a section in this file; otherwise CI builds no image. A release tag now also creates the GitHub release with that section as notes. Tags with a suffix (`-rc1`) are not checked.
 
 ### Security
@@ -45,6 +48,7 @@ two plain path segments.
 
 ### Fixed
 
+- On a slotted boot partition (tsOS 2027 boot slots), hostname, timezone and regulatory domain changes are written to the active slot's `cmdline.txt` (`slot-<label>/cmdline.txt`), which the firmware reads, instead of the unused top-level one (tsOS-base#68).
 - tstelemetry: a journal message that keeps repeating no longer costs two MQTT messages every
   10 minutes forever. When its window ends with repeats, the count is sent and the window stays
   open, twice as long each time up to `repeat_window_max` (24 h): about 8 messages a day instead
