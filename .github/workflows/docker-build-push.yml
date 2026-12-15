@@ -14,7 +14,43 @@ env:
   IMG: tsconfig
 
 jobs:
+  # A release tag (2026.12.1, no suffix) must equal `version` in pyproject.toml and
+  # have a section in CHANGELOG.md, otherwise no image is built. Branch pushes and
+  # test tags with a suffix (0.0.0-rc1) pass without the check.
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+        uses: actions/checkout@v7
+
+      - name: Check the tag against pyproject.toml and CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+        run: |
+          python3 - "$GITHUB_REF_NAME" <<'PY'
+          import pathlib, re, sys, tomllib
+          tag = sys.argv[1]
+          version = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          if tag != version:
+              sys.exit(f"::error::tag {tag} does not match version {version} in pyproject.toml")
+          text = pathlib.Path("CHANGELOG.md").read_text()
+          m = re.search(rf"^## \[?{re.escape(tag)}\]?(?:[ \t][^\n]*)?\n(.*?)(?=^## |^\[[^\]]+\]: |\Z)", text, re.S | re.M)
+          if not m or not m.group(1).strip():
+              sys.exit(f"::error::CHANGELOG.md has no section for {tag}")
+          pathlib.Path("release-notes.md").write_text(m.group(1).strip() + "\n")
+          PY
+
+      - name: Keep the release notes
+        if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
   tsconfig:
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -116,3 +152,20 @@ jobs:
               [ "$got" = "$DIGEST" ] || { echo "::error::$ref is $got, expected $DIGEST"; exit 1; }
             done
           done
+
+  # The GitHub release, with the CHANGELOG.md section as notes, once the image is pushed.
+  release:
+    needs: [check, tsconfig]
+    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag

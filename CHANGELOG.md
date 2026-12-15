@@ -4,8 +4,14 @@ All notable changes to tsconfig are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Calendar Versioning](https://calver.org/) (`YYYY.M.PATCH`).
+A release is a tag `YYYY.M.PATCH` that equals `version` in `pyproject.toml`; CI builds the image
+and creates the GitHub release only when it does and this file has a section for it.
 
 ## [Unreleased]
+
+### Changed
+
+- A release tag must equal `version` in `pyproject.toml` and have a section in this file; otherwise CI builds no image. A release tag now also creates the GitHub release with that section as notes. Tags with a suffix (`-rc1`) are not checked.
 
 ### Security
 
