@@ -7,6 +7,24 @@ and this project uses [Calendar Versioning](https://calver.org/) (`YYYY.M.PATCH`
 
 ## [Unreleased]
 
+### Security
+
+Server mode, from a security review (#19); tracker mode is not affected:
+
+- Without OIDC configured (e.g. no `DOMAIN`), server mode refuses every request that needs a login
+  (503) instead of letting everyone in, and starts instead of crashing on the missing `DOMAIN`.
+- The login uses PKCE with `S256` instead of `plain`.
+- The page to return to after the login (`return_to`) must be on this site: a relative path or a URL
+  on the host of the OIDC redirect URI. Before, any URL was redirected to (open redirect).
+- Tokens are only accepted with asymmetric signatures (RS, PS, ES), not unsigned or HMAC-signed.
+- The provider's keys (JWKS) are fetched again after an hour, and on a token with an unknown key id
+  (at most once a minute), so logins keep working after a key rotation without a restart.
+- Logins that don't come back within 10 minutes are forgotten, and at most 1000 are kept, so
+  unauthenticated requests to `/auth/login` can't grow the memory without limit.
+
+The unvalidated `config_group` path from the same review was already fixed: a group is exactly
+two plain path segments.
+
 ### Added
 
 - USB drives under the disk usage on the status page: a drive that is not used for `/data` (and

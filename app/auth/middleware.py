@@ -307,18 +307,20 @@ class AuthenticationMiddleware:
             return await self._decide_tracker(request)
 
         # In server mode, check if OIDC is configured
-        if not oidc_config.is_configured():
-            # OIDC not configured, but server mode is enabled
-            # This is a configuration error, but we'll allow the request
-            # The endpoints themselves can decide if they need auth.
-            # Warned about once at startup (main.validate_oidc_config), not per request
-            logger.debug("Server mode enabled but OIDC not configured")
-            return Proceed()
-
         # Check if path is public (doesn't require authentication)
         path = request.url.path
         if self._is_public_path(path):
             return Proceed()
+
+        if not oidc_config.is_configured():
+            # Server mode without OIDC (e.g. no DOMAIN) is a configuration error: refuse instead of
+            # letting everyone in. Logged once at startup (main.validate_oidc_config).
+            logger.debug("Server mode enabled but OIDC not configured, refusing %s", path)
+            return Response(
+                content='{"detail":"Authentication is not configured"}',
+                status_code=503,
+                media_type="application/json",
+            )
 
         # For all other paths, require authentication
         token = await self._get_token_from_request(request)

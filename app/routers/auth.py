@@ -2,8 +2,9 @@
 
 import os
 import socket
+import time
 from typing import Annotated
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -34,7 +35,44 @@ templates = Jinja2Templates(directory="app/templates")
 
 # Store PKCE verifiers and return_to URLs temporarily (in production, use Redis or similar)
 # Key: state, Value: dict with code_verifier and return_to (both can be None)
-_pkce_store: dict[str, dict[str, str | None]] = {}
+_pkce_store: dict[str, dict[str, str | float | None]] = {}
+# A login that doesn't come back within this is dropped; unauthenticated requests to /auth/login
+# can't grow the store without limit either (#19)
+PKCE_MAX_AGE_S = 600
+PKCE_MAX_ENTRIES = 1000
+
+
+def _store_pkce(state: str, code_verifier: str, return_to: str | None) -> None:
+    """Remember a login's verifier and target; drop expired entries, and the oldest when full."""
+    now = time.monotonic()
+    for key in [k for k, v in _pkce_store.items() if now - v["created"] > PKCE_MAX_AGE_S]:
+        del _pkce_store[key]
+    while len(_pkce_store) >= PKCE_MAX_ENTRIES:
+        del _pkce_store[next(iter(_pkce_store))]
+    _pkce_store[state] = {"code_verifier": code_verifier, "return_to": return_to, "created": now}
+
+
+def _pop_pkce(state: str) -> dict | None:
+    """The login of this state, if it exists and hasn't expired."""
+    stored = _pkce_store.pop(state, None)
+    if stored and time.monotonic() - stored["created"] > PKCE_MAX_AGE_S:
+        return None
+    return stored
+
+
+def safe_return_to(value: str | None) -> str | None:
+    """A post-login target on this site, or None: a relative path, or an absolute URL on the host
+    of the OIDC redirect URI (the page URL the middleware and the frontend send). Anything else
+    would be an open redirect (#19)."""
+    if not value:
+        return None
+    if value.startswith("/"):
+        return value if sanitize_next(value, default="") else None
+    parts = urlsplit(value)
+    own = urlsplit(oidc_config.redirect_uri or "")
+    if parts.scheme in ("http", "https") and own.netloc and parts.netloc == own.netloc and "\\" not in value:
+        return value
+    return None
 
 
 def _base_url() -> str:
@@ -103,10 +141,11 @@ async def login(
             )
 
         # Initiate login flow
+        return_to = safe_return_to(return_to)
         authorization_url, state, code_verifier = await oidc_handler.initiate_login(return_to)
 
         # Store code verifier and return_to for later use in callback
-        _pkce_store[state] = {"code_verifier": code_verifier, "return_to": return_to}
+        _store_pkce(state, code_verifier, return_to)
 
         logger.info("Redirecting to OIDC provider for authentication")
         return RedirectResponse(url=authorization_url, status_code=302)
@@ -195,7 +234,7 @@ async def callback(
         )
 
     # Retrieve code verifier and return_to from store
-    stored_data = _pkce_store.pop(state, None)
+    stored_data = _pop_pkce(state)
     if not stored_data:
         logger.warning("OIDC callback with an unknown state parameter")
         raise HTTPException(
@@ -267,7 +306,7 @@ async def callback(
         base_url = os.environ.get("TSCONFIG_BASE_URL", "").rstrip("/")
 
         # Determine redirect URL
-        if return_to:
+        if safe_return_to(return_to):
             redirect_url = return_to
         else:
             redirect_url = f"{base_url}/" if base_url else "/"

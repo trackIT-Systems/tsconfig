@@ -34,6 +34,10 @@ class OIDCConfig:
     def _load_from_env(self):
         """Load OIDC settings from environment variables."""
         self.domain = os.environ.get("DOMAIN")
+        if not self.domain:
+            # not configured: the middleware then refuses every protected request (503), and
+            # main.validate_oidc_config logs why at startup
+            return
         self.issuer_url = f"https://auth.trackit.systems/application/o/{self.domain.replace('.', '-')}-tsconfig/"
         self.client_id = f"{self.domain}/tsconfig"
         self.client_secret = os.environ.get("TSCONFIG_OAUTH_CLIENT_SECRET")
@@ -51,6 +55,8 @@ class OIDCConfig:
         Returns:
             tuple: (is_valid, error_message)
         """
+        if not self.domain:
+            return False, "DOMAIN environment variable is not set"
         if not self.issuer_url:
             return False, "OIDC_ISSUER_URL environment variable is not set"
         if not self.client_id:

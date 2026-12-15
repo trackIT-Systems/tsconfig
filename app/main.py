@@ -259,7 +259,8 @@ async def validate_oidc_config():
             else:
                 logger.error("OIDC configuration is invalid, logins in server mode will fail: %s", error)
         else:
-            logger.warning("Server mode is enabled but OIDC is not configured: authentication will not be enforced")
+            _, error = oidc_config.validate()
+            logger.error("Server mode is enabled but OIDC is not configured (%s): every request is refused", error)
 
 
 @app.get(

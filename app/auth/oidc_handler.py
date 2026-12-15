@@ -1,6 +1,10 @@
 """OIDC authentication handler."""
 
+import base64
+import hashlib
+import json
 import secrets
+import time
 from typing import Any
 from urllib.parse import urlencode
 
@@ -10,6 +14,13 @@ from app.auth.oidc_config import oidc_config
 from app.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+# Only asymmetric signatures: a token signed with "none" or an HMAC algorithm (keyed with the public
+# key, the classic confusion attack) is rejected.
+ALLOWED_JWT_ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"]
+# The provider's keys are fetched again after this, and at most this often on an unknown key id
+JWKS_TTL_S = 3600
+JWKS_MIN_REFETCH_S = 60
 
 
 class OIDCHandler:
@@ -27,6 +38,7 @@ class OIDCHandler:
         self.state_secret = secrets.token_urlsafe(32)
         self.state_serializer = URLSafeTimedSerializer(self.state_secret)
         self._jwks_cache: dict[str, Any] | None = None
+        self._jwks_fetched_at = 0.0
 
     def generate_state(self) -> str:
         """Generate a secure state parameter for CSRF protection."""
@@ -62,9 +74,9 @@ class OIDCHandler:
         # Generate code verifier (43-128 characters)
         code_verifier = secrets.token_urlsafe(32)  # 43 characters base64url
 
-        # For simplicity, we're using plain method
-        # In production, you should use S256 method
-        code_challenge = code_verifier
+        # S256 (RFC 7636): the challenge is the base64url SHA-256 of the verifier, without padding
+        digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+        code_challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
         return code_verifier, code_challenge
 
@@ -95,7 +107,7 @@ class OIDCHandler:
             "redirect_uri": oidc_config.redirect_uri,
             "state": state,
             "code_challenge": code_challenge,
-            "code_challenge_method": "plain",  # Using plain for simplicity
+            "code_challenge_method": "S256",
         }
 
         authorization_url = f"{auth_endpoint}?{urlencode(params)}"
@@ -203,9 +215,14 @@ class OIDCHandler:
         logger.debug("Refreshed the access token")
         return token_response
 
-    async def _get_jwks(self) -> dict[str, Any]:
-        """Fetch JWKS (JSON Web Key Set) from the issuer."""
-        if self._jwks_cache is not None:
+    async def _get_jwks(self, refresh: bool = False) -> dict[str, Any]:
+        """Fetch JWKS (JSON Web Key Set) from the issuer, cached for JWKS_TTL_S.
+
+        refresh=True fetches again (after a key rotation: a token with an unknown key id), but not
+        more often than every JWKS_MIN_REFETCH_S, so bad tokens can't make us hammer the provider.
+        """
+        age = time.monotonic() - self._jwks_fetched_at
+        if self._jwks_cache is not None and age < JWKS_TTL_S and (not refresh or age < JWKS_MIN_REFETCH_S):
             return self._jwks_cache
 
         jwks_uri = await oidc_config.get_jwks_uri()
@@ -215,12 +232,23 @@ class OIDCHandler:
             response = await client.get(jwks_uri, timeout=10.0)
             response.raise_for_status()
             self._jwks_cache = response.json()
+            self._jwks_fetched_at = time.monotonic()
 
         return self._jwks_cache
 
     def clear_jwks_cache(self):
         """Clear the cached JWKS."""
         self._jwks_cache = None
+        self._jwks_fetched_at = 0.0
+
+    @staticmethod
+    def _token_kid(token: str) -> str | None:
+        """The key id in the token's header, without verifying anything."""
+        try:
+            header = token.split(".", 1)[0]
+            return json.loads(base64.urlsafe_b64decode(header + "=" * (-len(header) % 4))).get("kid")
+        except (ValueError, AttributeError):
+            return None
 
     async def validate_token(self, token: str) -> dict[str, Any]:
         """
@@ -237,7 +265,7 @@ class OIDCHandler:
         """
         # Lazy import of authlib to avoid import errors when auth group is not installed
         try:
-            from authlib.jose import JsonWebKey, jwt
+            from authlib.jose import JsonWebKey, JsonWebToken
             from authlib.jose.errors import JoseError
         except ImportError:
             raise ValueError("Auth dependencies are not installed. Install them with: pip install 'tsconfig[server]'")
@@ -245,10 +273,14 @@ class OIDCHandler:
         try:
             # Get JWKS for signature validation
             jwks_data = await self._get_jwks()
+            kid = self._token_kid(token)
+            if kid and kid not in {key.get("kid") for key in jwks_data.get("keys", [])}:
+                # the provider may have rotated its keys since we fetched them
+                jwks_data = await self._get_jwks(refresh=True)
             jwks = JsonWebKey.import_key_set(jwks_data)
 
-            # Decode and validate token
-            claims = jwt.decode(token, jwks)
+            # Decode and validate token, with asymmetric algorithms only
+            claims = JsonWebToken(ALLOWED_JWT_ALGORITHMS).decode(token, jwks)
 
             # Validate claims
             claims.validate()

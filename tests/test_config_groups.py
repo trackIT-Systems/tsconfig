@@ -98,6 +98,16 @@ class ServerModeTests(_ConfigRootTestCase):
         (self.root / "p2" / "nolatest" / "20260101_000000").mkdir(parents=True)
         (self.root / "p2" / "empty" / "20260101_000000").mkdir(parents=True)
         (self.root / "p2" / "empty" / "latest").symlink_to("20260101_000000", target_is_directory=True)
+        # These tests are about config groups, not the OIDC login: let every request through the
+        # authentication middleware (server mode without OIDC is refused otherwise, see #19)
+        from app.auth.middleware import AuthenticationMiddleware, Proceed
+
+        async def proceed(middleware, request):
+            return Proceed()
+
+        patcher = mock.patch.object(AuthenticationMiddleware, "_decide", proceed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_list_config_groups(self):
         self.assertEqual(self.loader.list_config_groups(), ["p1/default_audio", "p1/g1", "p2/g1"])
