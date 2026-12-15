@@ -36,6 +36,7 @@ const EXPECTED = {
     servicesList: ['services', 'servicesLoading', 'getFilteredServices', 'performAction', 'performStartStopAction', 'getServiceRestartState', 'getServiceStartStopState', 'streamLogs', 'streamAllLogs', 'loadServices', 'destroy'],
     geolocationMap: ['geolocation', 'location', 'loadGeolocation', 'trackerLatLng', 'initGeolocationMap', 'updateFixMarker', 'refreshLocation', 'requestFix', 'allLatLngs', 'fitAll', 'stateInfo', 'modeText', 'gpsOn', 'formatFixTime', 'formatAgo', 'modeLabel', 'referencePopup', 'popupContent', 'updateLines', 'userPopup', 'getTrackerIcon', 'destroy'],
     radiotrackingSummary: ['radiotrackingConfig', 'radiotrackingLoading', 'destroy'],
+    usbStorage: ['drives', 'problems', 'notices', 'notice', 'stateInfo', 'describe', 'formatSize', 'formatFstype', 'formatDrive', 'formatting', 'formatError', 'destroy'],
     powerSummary: ['title', 'powerDevice', 'powerBlock', 'powerReading', 'powerReadError', 'powerGroups', 'formatPowerValue', 'readNow', 'destroy'],
     soundscapepipeSummary: ['soundscapepipeConfig', 'soundscapepipeLoading', 'soundscapepipeService', 'getDetectorTasks', 'getRecordingGroups', 'destroy'],
     audioStreamPlayer: ['serverMode', 'streamAvailable', 'checkingStream', 'checkStreamAvailability', 'state', 'isOn', 'canPlay', 'toggle', 'badgeText', 'badgeClass', 'infoText', 'hintText', 'volume', 'volumeIcon', 'setVolume', 'toggleMute', 'lengths', 'sampleHref', 'sampleLabel', 'sampleFormat', 'sampleSupported', 'sampleTitle', 'destroy'],

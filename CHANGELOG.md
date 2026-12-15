@@ -7,6 +7,15 @@ and this project uses [Calendar Versioning](https://calver.org/) (`YYYY.M.PATCH`
 
 ## [Unreleased]
 
+### Added
+
+- USB drives under the disk usage on the status page: a drive that is not used for `/data` (and
+  why, e.g. FAT32), is being checked, or whose check repaired errors gets one line, read from
+  tsOS-base's `tsos-usb-data` (`GET /api/storage/usb`). An unused drive has a "Format as exFAT"
+  link, which erases it after a confirmation and creates one exFAT partition
+  (`POST /api/storage/usb/<disk>/format`, privileged op `format-usb`, only for USB drives
+  `tsos-usb-data` has seen) (tsOS-base#79).
+
 ## [2026.12.1] - 2026-12-10
 
 ### Security

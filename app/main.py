@@ -202,13 +202,14 @@ app.include_router(deployment.router)  # Deployment proxy (for server mode)
 # These are disabled in server mode since they require direct hardware access,
 # and only imported in tracker mode, since they need the `tracker` extra
 if not config_loader.is_server_mode():
-    from app.routers import network, power, shell, system_reset, systemd
+    from app.routers import network, power, shell, storage, system_reset, systemd
 
     app.include_router(systemd.router)
     app.include_router(system_reset.router)
     app.include_router(shell.router)
     app.include_router(network.router)
     app.include_router(power.router)
+    app.include_router(storage.router)
 
 
 # Mount static files (must be after all route definitions to avoid conflicts)

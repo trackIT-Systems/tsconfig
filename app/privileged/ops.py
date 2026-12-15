@@ -15,7 +15,9 @@ None of this module imports FastAPI, app.main, or app.routers.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -50,6 +52,14 @@ _ALLOWED_GSM_FIELDS: frozenset[str] = frozenset({"password", "pin"})
 NETPLAN_DIR = Path("/etc/netplan")
 
 _NMCLI_TIMEOUT = 10.0
+
+# USB storage for /data (tsOS-base's tsos-usb-data, run by devmon): one JSON state file per
+# partition it was given, and the script that also formats a drive. A module constant so tests
+# can point it at a tmp_path.
+USB_STATE_DIR = Path("/run/tsos-usb-data")
+USB_DATA_SCRIPT = "/usr/local/sbin/tsos-usb-data"
+_USB_DISK_RE = re.compile(r"sd[a-z]+")
+_USB_FORMAT_TIMEOUT = 50.0
 
 
 class PrivilegedOpError(Exception):
@@ -279,3 +289,44 @@ def unset_gsm_fields(connection: str, fields: list[str]) -> dict[str, Any]:
         "netplan_file": str(netplan_file),
         "reload_returncode": reload_result["returncode"],
     }
+
+
+def usb_disks() -> set[str]:
+    """Disks (e.g. "/dev/sda") that tsos-usb-data has a state file for: only removable drives
+    that devmon reported, never the SD card or eMMC."""
+    disks = set()
+    for path in USB_STATE_DIR.glob("*.json"):
+        try:
+            disk = json.loads(path.read_text()).get("disk")
+        except (OSError, ValueError):
+            continue
+        if isinstance(disk, str):
+            disks.add(disk)
+    return disks
+
+
+def format_usb(disk: str) -> dict[str, Any]:
+    """Erase a USB drive and create one exFAT partition, through tsos-usb-data.
+
+    `disk` is the kernel name of the whole disk ("sda"). It must match /dev/sd* and be a drive
+    tsos-usb-data has seen (so devmon reported it as removable); tsos-usb-data checks again that
+    it is a USB disk and not the one the system boots from, and unmounts it first.
+    """
+    if not isinstance(disk, str) or not _USB_DISK_RE.fullmatch(disk):
+        raise PrivilegedOpError(f"not a USB disk name: {disk!r}")
+    device = f"/dev/{disk}"
+    if device not in usb_disks():
+        raise PrivilegedOpError(f"{device} is not a USB drive known to tsos-usb-data")
+    try:
+        res = subprocess.run(
+            [USB_DATA_SCRIPT, "format", device],
+            capture_output=True,
+            text=True,
+            timeout=_USB_FORMAT_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise PrivilegedOpError(f"formatting {device} failed: {e}") from e
+    if res.returncode:
+        raise PrivilegedOpError(f"formatting {device} failed: {(res.stderr or res.stdout).strip()}")
+    return {"disk": device, "formatted": True, "output": res.stdout.strip().splitlines()}

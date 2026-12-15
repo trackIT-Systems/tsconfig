@@ -312,3 +312,8 @@ async def unset_gsm_fields(connection: str, fields: list[str], timeout: float = 
     cellular connection's netplan file, as root.
     """
     return await run_privileged_op("unset-gsm-fields", [connection], stdin_json={"fields": fields}, timeout=timeout)
+
+
+async def format_usb(disk: str, timeout: float = 55.0) -> dict[str, Any]:
+    """Erase a USB drive ("sda") and create one exFAT partition, as root (tsos-usb-data format)."""
+    return await run_privileged_op("format-usb", [disk], timeout=timeout)

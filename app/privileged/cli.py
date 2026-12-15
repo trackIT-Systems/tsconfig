@@ -23,7 +23,7 @@ entirely: NetworkManager connection changes, systemd unit actions, reboot,
 and log reads are all direct, unprivileged calls (`nmcli`, `systemctl`,
 `journalctl`) authorized by their own native polkit rules or (for logs)
 plain `systemd-journal` group membership - see docs/security.md. What's left
-here (`write-config`, `delete-config`, `wipe-overlay`, `unset-gsm-fields`)
+here (`write-config`, `delete-config`, `wipe-overlay`, `unset-gsm-fields`, `format-usb`)
 has no D-Bus-native service to attach to, so it stays a bespoke wrapper
 gated by `pkexec` plus a custom polkit action.
 
@@ -105,6 +105,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     unset_gsm.add_argument("connection", help="One of app.privileged.ops.ALLOWED_CONNECTIONS")
 
+    format_usb = subparsers.add_parser(
+        "format-usb", help="Erase a USB drive and create one exFAT partition (tsos-usb-data format)."
+    )
+    format_usb.add_argument("disk", help="Kernel name of the whole disk, e.g. sda")
+
     return parser
 
 
@@ -137,6 +142,9 @@ def dispatch_op(args: argparse.Namespace, stdin_data: dict[str, Any] | None = No
     if args.op == "unset-gsm-fields":
         fields = (stdin_data or {}).get("fields") or []
         return ops.unset_gsm_fields(args.connection, fields)
+
+    if args.op == "format-usb":
+        return ops.format_usb(args.disk)
 
     # argparse's `required=True` on the subparsers makes this unreachable,
     # kept only as a defensive fallback.
