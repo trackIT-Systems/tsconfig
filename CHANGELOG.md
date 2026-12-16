@@ -9,6 +9,10 @@ and creates the GitHub release only when it does and this file has a section for
 
 ## [Unreleased]
 
+### Fixed
+
+- BLE gateway: an adapter that cannot be powered (blocked by rfkill) no longer gets the gateway restarted by the systemd watchdog every 2 minutes; it waits for the adapter, logs that once and keeps retrying the registration
+
 ## [2026.12.2] - 2026-12-15
 
 ### Changed

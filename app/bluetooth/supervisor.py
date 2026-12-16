@@ -6,7 +6,9 @@ other reasons too. The gateway process itself keeps running, so without this the
 device silently stops being found. The `Supervisor` decides what has to be
 (re)registered and when; the D-Bus calls themselves stay in `BleGattServer`.
 It also feeds the systemd watchdog: pings continue while the gateway is healthy or
-still recovering, and stop when recovery keeps failing, so systemd restarts it.
+still recovering, and stop when recovery keeps failing, so systemd restarts it. They
+also continue while bluetoothd is gone or the adapter cannot be powered (blocked by
+rfkill): a restart of the gateway fixes neither.
 """
 
 import logging
@@ -22,6 +24,10 @@ logger = get_logger(__name__)
 MAX_BACKOFF_S = 15.0
 # Consecutive unhealthy checks (10 s apart) after which watchdog pings stop
 MAX_UNHEALTHY_CHECKS = 6
+
+
+class AdapterUnavailable(Exception):
+    """The Bluetooth adapter cannot be used (e.g. it cannot be powered: blocked by rfkill)."""
 
 
 def sd_notify(state: str) -> bool:
@@ -64,6 +70,7 @@ class Supervisor:
         self._notify = notify
         self._max_unhealthy = max_unhealthy
         self.bluez_present = True
+        self.adapter_available = True
         self.app_registered = False
         self.adv_registered = False
         self.agent_registered = False
@@ -122,9 +129,18 @@ class Supervisor:
             return  # bluez_changed(True) will request again
         try:
             ok = self._register()
+        except AdapterUnavailable as e:
+            if self.adapter_available:
+                logger.warning(f"Bluetooth adapter is not usable, waiting for it: {e}")
+            self.adapter_available = False
+            ok = False
         except Exception as e:  # noqa: BLE001 - any failure means "try again later"
             self._failures.failed("Registering with BlueZ", e)
             ok = False
+        else:
+            if not self.adapter_available:
+                logger.info("Bluetooth adapter is usable again")
+            self.adapter_available = True
         if ok is False:
             self._backoff = min(self._backoff * 2, MAX_BACKOFF_S)
             self.request(self._backoff)
@@ -141,8 +157,9 @@ class Supervisor:
                 adapter) or None if unknown. Zero while we believe ours is registered
                 means BlueZ lost it. (It cannot tell ours from someone else's.)
         """
-        if not self.bluez_present:
-            # Nothing a restart of the gateway could fix: stay up and wait for bluetoothd
+        if not self.bluez_present or not self.adapter_available:
+            # Nothing a restart of the gateway could fix: stay up and wait for bluetoothd or
+            # the adapter (registration keeps being retried with backoff)
             self._notify("WATCHDOG=1")
             return False
         healthy = not self.needs_registration

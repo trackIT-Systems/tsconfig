@@ -17,7 +17,7 @@ from app.bluetooth import executor as ble_executor
 from app.bluetooth.api_client import TsConfigApiClient
 from app.bluetooth.auth import BleAuthenticator
 from app.bluetooth.services import SystemdService, SystemService, UploadService
-from app.bluetooth.supervisor import Supervisor, sd_notify
+from app.bluetooth.supervisor import AdapterUnavailable, Supervisor, sd_notify
 from app.logging_config import get_logger
 from app.main import _get_hardware_info
 
@@ -458,7 +458,11 @@ class BleGattServer:
 
         # Set adapter properties
         logger.debug("Configuring the adapter properties")
-        self.adapter_props.Set(ADAPTER_IFACE, "Powered", dbus.Boolean(True))
+        try:
+            self.adapter_props.Set(ADAPTER_IFACE, "Powered", dbus.Boolean(True))
+        except dbus.exceptions.DBusException as e:
+            # BlueZ answers org.bluez.Error.Failed when the adapter is blocked by rfkill
+            raise AdapterUnavailable(f"cannot power {adapter_path} (blocked by rfkill?): {e}") from e
         self.adapter_props.Set(ADAPTER_IFACE, "Discoverable", dbus.Boolean(self.discoverable))
 
         if self.require_auth and not self.supervisor.agent_registered:
