@@ -7,7 +7,7 @@ import tempfile
 
 import pytest
 
-from app.bluetooth.supervisor import Supervisor, sd_notify
+from app.bluetooth.supervisor import AdapterUnavailable, Supervisor, sd_notify
 
 
 class Harness:
@@ -141,6 +141,24 @@ class TestHealthCheck:
         for _ in range(5):
             assert h.sup.check(None) is False
         assert h.notified == ["WATCHDOG=1"] * 5  # keeps pinging, there is nothing a restart could fix
+
+    def test_unusable_adapter_is_not_the_gateways_fault(self):
+        h = Harness(register_result=AdapterUnavailable("blocked by rfkill"), max_unhealthy=1)
+        h.sup.request(0)
+        h.run_scheduled()
+        assert not h.sup.adapter_available
+        for _ in range(5):
+            assert h.sup.check(None) is False
+        assert h.notified == ["WATCHDOG=1"] * 5
+        assert h.scheduled  # registration keeps being retried
+
+    def test_adapter_back_ends_the_wait(self):
+        h = Harness(register_result=AdapterUnavailable("blocked by rfkill"), max_unhealthy=1)
+        h.sup.request(0)
+        h.run_scheduled()
+        h.register_result = None
+        h.run_scheduled()
+        assert h.sup.adapter_available
 
 
 class TestSdNotify:
