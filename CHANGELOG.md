@@ -9,7 +9,9 @@ and creates the GitHub release only when it does and this file has a section for
 
 ## [Unreleased]
 
-The config schemas by service version (#31).
+## [2027.0.1] - 2026-12-17
+
+The first release of the 2027 series: development continues on `main` for tsOS 2027; `release/2026` keeps the version for tsOS 2026 images. The config schemas by service version (#31).
 
 ### Added
 

@@ -1,6 +1,6 @@
 [project]
 name = "tsconfig-schema"
-version = "2026.12.3"
+version = "2027.0.1"
 description = "Config file schemas of tsOS stations, by service version: parse, validate, write and convert"
 authors = [
     {name = "Jonas Höchst", email = "hoechst@trackit.systems"},
