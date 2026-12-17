@@ -11,6 +11,7 @@ from app.telemetry.collectors.journalstats import JournalStatsCollector
 from app.telemetry.collectors.modem import ModemCollector
 from app.telemetry.collectors.network import NetworkCollector
 from app.telemetry.collectors.release import ReleaseCollector
+from app.telemetry.collectors.services import ServicesCollector
 from app.telemetry.collectors.system import SystemCollector
 from app.telemetry.collectors.thermal import ThermalCollector
 from app.telemetry.collectors.timesync import TimesyncCollector
@@ -38,6 +39,7 @@ COLLECTORS: tuple[type[Collector], ...] = (
     ModemCollector,
     ConfigsCollector,
     ReleaseCollector,
+    ServicesCollector,
     JournalStatsCollector,
 )
 

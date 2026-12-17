@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from tsconfig_schema.formats import authorized_keys as schema
+
 from app.configs import BaseConfig
 from app.identity import OPERATOR_HOME
 
@@ -87,66 +89,8 @@ class AuthorizedKeysConfig(BaseConfig):
             os.chmod(file_path, 0o600)
 
     def _parse_key_line(self, line: str, index: int) -> dict[str, Any] | None:
-        """Parse a single authorized_keys line into a structured format.
-
-        Args:
-            line: The line to parse
-            index: The index of this key in the file
-
-        Returns:
-            Dictionary with key information or None if invalid/comment
-        """
-        line = line.strip()
-
-        # Skip empty lines and comments
-        if not line or line.startswith("#"):
-            return None
-
-        # SSH key format: [options] <key-type> <base64-key> [comment]
-        # We'll focus on the standard format: <key-type> <base64-key> [comment]
-        parts = line.split(None, 2)  # Split into max 3 parts
-
-        if len(parts) < 2:
-            return None
-
-        key_type = parts[0]
-        key_data = parts[1]
-        comment = parts[2] if len(parts) > 2 else ""
-
-        # Basic validation: check if it looks like a valid key type
-        valid_key_types = [
-            "ssh-rsa",
-            "ssh-ed25519",
-            "ssh-dss",
-            "ecdsa-sha2-nistp256",
-            "ecdsa-sha2-nistp384",
-            "ecdsa-sha2-nistp521",
-            "sk-ecdsa-sha2-nistp256@openssh.com",
-            "sk-ssh-ed25519@openssh.com",
-        ]
-
-        if key_type not in valid_key_types:
-            # Might have options prepended, try to find key type in the line
-            for valid_type in valid_key_types:
-                if valid_type in line:
-                    # This is a complex key with options, include the full line
-                    return {
-                        "index": index,
-                        "key_type": valid_type,
-                        "full_line": line,
-                        "comment": comment,
-                        "is_complex": True,
-                    }
-            return None
-
-        return {
-            "index": index,
-            "key_type": key_type,
-            "key_data": key_data,
-            "comment": comment,
-            "full_line": line,
-            "is_complex": False,
-        }
+        """One authorized_keys line as a key entry, or None (tsconfig_schema)."""
+        return schema.parse_key_line(line, index)
 
     def load(self) -> dict[str, Any]:
         """Load the authorized keys configuration from disk.
@@ -284,65 +228,8 @@ class AuthorizedKeysConfig(BaseConfig):
                     pass
 
     def validate(self, config: dict[str, Any]) -> list[str]:
-        """Validate the authorized keys configuration.
-
-        Args:
-            config: Dictionary with 'keys' list
-
-        Returns:
-            List of validation error messages (empty if valid)
-        """
-        errors = []
-
-        if "keys" not in config:
-            errors.append("Configuration must contain 'keys' field")
-            return errors
-
-        keys = config.get("keys", [])
-
-        if not isinstance(keys, list):
-            errors.append("'keys' must be a list")
-            return errors
-
-        # Validate each key
-        valid_key_types = [
-            "ssh-rsa",
-            "ssh-ed25519",
-            "ssh-dss",
-            "ecdsa-sha2-nistp256",
-            "ecdsa-sha2-nistp384",
-            "ecdsa-sha2-nistp521",
-            "sk-ecdsa-sha2-nistp256@openssh.com",
-            "sk-ssh-ed25519@openssh.com",
-        ]
-
-        for idx, key_info in enumerate(keys):
-            if not isinstance(key_info, dict):
-                errors.append(f"Key {idx}: must be a dictionary")
-                continue
-
-            if "full_line" not in key_info:
-                errors.append(f"Key {idx}: missing 'full_line' field")
-                continue
-
-            full_line = key_info["full_line"].strip()
-
-            # Check if line is empty or comment
-            if not full_line or full_line.startswith("#"):
-                continue
-
-            # Validate key type is present in the line
-            has_valid_type = any(key_type in full_line for key_type in valid_key_types)
-
-            if not has_valid_type:
-                errors.append(f"Key {idx}: invalid or missing key type. Must be one of: {', '.join(valid_key_types)}")
-
-            # Basic format validation - should have at least 2 space-separated parts
-            parts = full_line.split()
-            if len(parts) < 2:
-                errors.append(f"Key {idx}: invalid format. Expected at least key type and key data")
-
-        return errors
+        """Validate the authorized keys configuration (tsconfig_schema)."""
+        return schema.validate(config)
 
     def add_key(self, key_line: str) -> dict[str, Any]:
         """Add a new key to the user keys configuration.

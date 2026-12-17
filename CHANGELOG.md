@@ -9,6 +9,25 @@ and creates the GitHub release only when it does and this file has a section for
 
 ## [Unreleased]
 
+The config schemas by service version (#31).
+
+### Added
+
+- `tsconfig-schema` in `schema/`: the schemas of `radiotracking.ini`, `soundscapepipe.yml`, `schedule.yml`, `tslocation.yml`, `lotekfsk.yml`, `authorized_keys`, `userconf.txt` and `hotspot.nmconnection` as a package of its own, text in and text out, without the station environment. ecohub installs it from git (`subdirectory = "schema"`). Keys and files carry the service versions that support them; `for_versions` writes a config for one station's versions, `upgrade` brings an older file to the newest schema, `resolve` gives the service versions of a tsOS release that doesn't report them (tsOS-audio from 2026.5.2, tsOS-vhf from 2026.9.1, tsOS-fsk)
+- tstelemetry collector `services`: version and commit of every service of the image, from `/usr/lib/tsos/versions.json`; not started on images without it
+- `lotekfsk.yml` is a config type: accepted in config bundles and kept in server-mode config groups, validated as strictly as lotekfskd reads it
+
+### Changed
+
+- The app reads and writes its config files through the package. A file is read in the newest schema: radiotracking's `status_interval` becomes `levels_interval_s`, `schedule`, `mqtt_verbose` and `[dashboard]` are left out, and soundscapepipe model paths are given below their models folder (`yolobat11_2026.3.1/model.xml`). It is written for the service versions of the station (from the image's manifest, or the tsOS release); in server mode nothing is filtered
+- Saving the radiotracking and schedule pages keeps the keys the pages don't edit (e.g. `fullscale_dbm`, `shadow_bins`), as the soundscapepipe page already did
+- Soundscapepipe: a group's species must be non-empty names, each once
+
+### Fixed
+
+- A config bundle with `userconf.txt` was rejected as an unsupported file
+- `[]` in `radiotracking.ini` was read as `['']`
+
 ## [2026.12.3] - 2026-12-17
 
 ### Fixed

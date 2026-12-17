@@ -23,6 +23,7 @@ from app.configs.authorized_keys import AuthorizedKeysConfig
 from app.configs.cmdline import CmdlineConfig
 from app.configs.geolocation import GeolocationConfig
 from app.configs.hotspot import HotspotConfig
+from app.configs.lotekfsk import LotekfskConfig
 from app.configs.mosquitto_cert import MosquittoCertConfig
 from app.configs.mosquitto_conf import MosquittoConfConfig
 from app.configs.radiotracking import RadioTrackingConfig
@@ -55,6 +56,7 @@ CONFIG_TYPES: dict[str, dict[str, Any]] = {
     "tslocation": {"basename": "tslocation.yml", "cls": TslocationConfig, "kwargs": {}},
     "userconf": {"basename": "userconf.txt", "cls": UserconfConfig, "kwargs": {}},
     "hotspot": {"basename": "hotspot.nmconnection", "cls": HotspotConfig, "kwargs": {}},
+    "lotekfsk": {"basename": "lotekfsk.yml", "cls": LotekfskConfig, "kwargs": {}},
 }
 
 # Config types that must never be deleted through the privileged
@@ -84,8 +86,8 @@ SERVICE_MAPPING: dict[str, str] = {
     "mosquitto_conf": "mosquitto",
     "tsupdate": "tsupdate",
     "tslocation": "tslocation",
-    # Not a config type tsconfig edits: lotekfsk.yml only makes the Live page's tab available,
-    # on a device that has the unit (tsOS-fsk)
+    # lotekfsk.yml comes with a config bundle; it also makes the Live page's tab available, on a device
+    # that has the unit (tsOS-fsk)
     "lotekfsk": "lotekfskd",
     # Likewise: lightbarrier.yml only makes the Live page's tab available, on a device that has the
     # unit (tsOS-audio)

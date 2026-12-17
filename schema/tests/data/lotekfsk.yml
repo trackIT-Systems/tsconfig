@@ -1,0 +1,14 @@
+receivers:
+  - receiver_serial: 1234
+    led_on_time_ms: 10
+  - usb_serial: "A10K2X"
+matching:
+  window_s: 0.5
+  timeout_s: 1.0
+publish:
+  csv:
+    path: /data
+  mqtt:
+    host: localhost
+    formats: [json, cbor]
+log_level: warning

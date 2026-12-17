@@ -6,31 +6,22 @@ import contextlib
 import socket
 import zipfile
 from collections.abc import Iterable
-from configparser import ConfigParser
 from datetime import UTC, datetime, timedelta
 from email.utils import formatdate
 from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any
 
-import yaml
+import tsconfig_schema
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, StreamingResponse
+from tsconfig_schema.formats import radiotracking as radiotracking_schema
+from tsconfig_schema.formats._yaml import load_mapping
 
 from app.config_loader import config_loader
 from app.configs import registry, support
 from app.configs.authorized_keys import AuthorizedKeysConfig
-from app.configs.cmdline import CmdlineConfig
-from app.configs.geolocation import GeolocationConfig
-from app.configs.mosquitto_cert import MosquittoCertConfig
-from app.configs.mosquitto_conf import MosquittoConfConfig
-from app.configs.radiotracking import RadioTrackingConfig
-from app.configs.schedule import ScheduleConfig
-from app.configs.soundscapepipe import SoundscapepipeConfig
-from app.configs.tslocation import TslocationConfig
-from app.configs.tsupdate import TsupdateConfig
-from app.configs.wireguard import WireguardConfig
 from app.logging_config import get_logger
 from app.utils import privileged as priv
 
@@ -87,33 +78,8 @@ def truncate_mtime_for_fat32(dt: datetime) -> datetime:
 
 
 def parse_ini_file(content: str) -> dict[str, Any]:
-    """Parse INI file content and return as dictionary.
-
-    Args:
-        content: String content of INI file
-
-    Returns:
-        Dictionary representation of INI file
-
-    Raises:
-        ValueError: If INI file cannot be parsed
-    """
-    try:
-        parser = ConfigParser()
-        parser.read_string(content)
-
-        if not parser.sections():
-            raise ValueError("INI file is empty or has no sections")
-
-        # Use RadioTrackingConfig's conversion logic for proper type handling
-        temp_config = RadioTrackingConfig()
-        data = {}
-        for section in parser.sections():
-            data[section] = {key: temp_config._convert_value(value) for key, value in parser[section].items()}
-
-        return data
-    except Exception as e:
-        raise ValueError(f"Failed to parse INI file: {e!s}") from e
+    """Parse radiotracking.ini content (tsconfig_schema). Raises ValueError."""
+    return radiotracking_schema.parse(content)
 
 
 def parse_mtime_and_validate(mtime: str, force: bool) -> datetime:
@@ -148,97 +114,16 @@ def parse_mtime_and_validate(mtime: str, force: bool) -> datetime:
 
 
 def create_config_instance(filename: str, config_type: str, content_str: str):
-    """Create appropriate config instance and parse content.
-
-    Args:
-        filename: Name of config file
-        config_type: Type of config
-        content_str: File content as string
-
-    Returns:
-        Tuple of (config_instance, parsed_config)
+    """The config instance of `config_type` and the parsed content of the uploaded file.
 
     Raises:
         HTTPException: If parsing fails
     """
     try:
-        if config_type == "radiotracking":
-            parsed_config = parse_ini_file(content_str)
-            config_instance = RadioTrackingConfig()
-        elif config_type == "schedule":
-            parsed_config = parse_yaml_file(content_str)
-            config_instance = ScheduleConfig()
-        elif config_type == "soundscapepipe":
-            parsed_config = parse_yaml_file(content_str)
-            config_instance = SoundscapepipeConfig()
-        elif config_type == "authorized_keys":
-            # Use config upload mode to write to /boot/firmware/authorized_keys
-            config_instance = AuthorizedKeysConfig(is_config_upload=True)
-
-            # Parse keys from uploaded content (no merging with existing)
-            new_keys = []
-            for line in content_str.strip().split("\n"):
-                parsed = config_instance._parse_key_line(line, len(new_keys))
-                if parsed:
-                    # Mark as server key
-                    parsed["source"] = "server"
-                    new_keys.append(parsed)
-
-            parsed_config = {"keys": new_keys}
-        elif config_type in ["cmdline", "wireguard", "mosquitto_cert", "mosquitto_conf"]:
-            parsed_config = {"content": content_str}
-            if config_type == "cmdline":
-                config_instance = CmdlineConfig()
-            elif config_type == "wireguard":
-                config_instance = WireguardConfig()
-            elif config_type == "mosquitto_cert":
-                config_instance = MosquittoCertConfig()
-            else:  # mosquitto_conf
-                config_instance = MosquittoConfConfig()
-        elif config_type == "geolocation":
-            lines = content_str.strip().split("\n")
-            data_lines = [
-                line.split("#")[0].strip() for line in lines if line.strip() and not line.strip().startswith("#")
-            ]
-            if len(data_lines) != 4:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Geolocation file must have exactly 4 data lines (got {len(data_lines)})",
-                )
-            try:
-                parsed_config = {
-                    "lat": float(data_lines[0]),
-                    "lon": float(data_lines[1]),
-                    "alt": float(data_lines[2]),
-                    "accuracy": float(data_lines[3]),
-                }
-            except (ValueError, IndexError) as e:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid geolocation file format: {e!s}",
-                )
-            config_instance = GeolocationConfig()
-        elif config_type == "tsupdate":
-            parsed_config = parse_yaml_file(content_str)
-            config_instance = TsupdateConfig()
-        elif config_type == "tslocation":
-            parsed_config = parse_yaml_file(content_str)
-            config_instance = TslocationConfig()
-        else:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported configuration file: {filename}. "
-                "Supported files are: radiotracking.ini, schedule.yml, soundscapepipe.yml, authorized_keys, "
-                "cmdline.txt, wireguard.conf, server.crt, server.conf, geolocation, tsupdate.yml, tslocation.yml",
-            )
-
-        return config_instance, parsed_config
-
+        parsed_config = parse_config_file(registry.CONFIG_TYPES[config_type]["basename"], content_str)
     except ValueError as e:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Failed to parse configuration file: {e!s}",
-        )
+        raise HTTPException(status_code=400, detail=f"Failed to parse configuration file: {e!s}")
+    return registry.get_privileged_config_instance(config_type), parsed_config
 
 
 def build_standard_response(success: bool, config_type: str, filename: str, **kwargs) -> dict[str, Any]:
@@ -302,29 +187,8 @@ async def handle_service_restart(config_type: str, restart_service: bool) -> dic
 
 
 def parse_yaml_file(content: str) -> dict[str, Any]:
-    """Parse YAML file content and return as dictionary.
-
-    Args:
-        content: String content of YAML file
-
-    Returns:
-        Dictionary representation of YAML file
-
-    Raises:
-        ValueError: If YAML file cannot be parsed
-    """
-    try:
-        data = yaml.safe_load(content)
-        if data is None:
-            raise ValueError("YAML file is empty")
-        if not isinstance(data, dict):
-            # Re-wrapped as ValueError below, like every other failure here
-            raise TypeError("YAML file must contain a mapping/dictionary at root level")
-        return data
-    except Exception as e:
-        # safe_load raises more than YAMLError (e.g. ValueError for an invalid
-        # timestamp); callers treat any ValueError from here as a parse error.
-        raise ValueError(f"Failed to parse YAML file: {e!s}") from e
+    """Parse YAML content whose root is a mapping. Raises ValueError."""
+    return load_mapping(content)
 
 
 @router.get("/")
@@ -460,19 +324,7 @@ async def upload_config(
 
     # Determine config type from filename
     filename_lower = file.filename.lower() if file.filename else ""
-    filename_to_type = {
-        "radiotracking.ini": "radiotracking",
-        "schedule.yml": "schedule",
-        "soundscapepipe.yml": "soundscapepipe",
-        "authorized_keys": "authorized_keys",
-        "cmdline.txt": "cmdline",
-        "wireguard.conf": "wireguard",
-        "server.crt": "mosquitto_cert",
-        "server.conf": "mosquitto_conf",
-        "geolocation": "geolocation",
-        "tsupdate.yml": "tsupdate",
-        "tslocation.yml": "tslocation",
-    }
+    filename_to_type = registry.RECOGNIZED_CONFIG_FILES
 
     config_type = filename_to_type.get(filename_lower)
     if not config_type:
@@ -794,37 +646,20 @@ def compare_file_timestamps(
 def parse_config_file(filename: str, content: str) -> dict[str, Any]:
     """Parse configuration file content based on filename.
 
-    Args:
-        filename: Name of the configuration file
-        content: String content of the file
-
-    Returns:
-        Parsed configuration dictionary
+    The files of tsconfig_schema are parsed by the schema; authorized_keys from a
+    bundle are server keys.
 
     Raises:
         ValueError: If file cannot be parsed
     """
-    if filename.endswith(".ini"):
-        return parse_ini_file(content)
-    elif filename.endswith((".yml", ".yaml")):
+    if filename in tsconfig_schema.FILES:
+        return tsconfig_schema.parse(filename, content)
+    if filename.endswith((".yml", ".yaml")):
         return parse_yaml_file(content)
-    elif filename == "authorized_keys":
-        # For authorized_keys, parse each line
-        # Use config upload mode to target /boot/firmware/authorized_keys
-        keys = []
-        temp_config = AuthorizedKeysConfig(is_config_upload=True)
-        for idx, line in enumerate(content.strip().split("\n")):
-            parsed = temp_config._parse_key_line(line, idx)
-            if parsed:
-                # Mark as server key
-                parsed["source"] = "server"
-                keys.append(parsed)
-        return {"keys": keys}
-    elif filename in ["cmdline.txt", "wireguard.conf", "server.crt", "server.conf", "hotspot.nmconnection"]:
+    if filename in ["cmdline.txt", "wireguard.conf", "server.crt", "server.conf"]:
         # Plain text files - return content as-is
         return {"content": content}
-    elif filename == "geolocation":
-        # Parse geolocation file format
+    if filename == "geolocation":
         lines = content.strip().split("\n")
         data_lines = [line.split("#")[0].strip() for line in lines if line.strip() and not line.strip().startswith("#")]
 
@@ -840,8 +675,7 @@ def parse_config_file(filename: str, content: str) -> dict[str, Any]:
             }
         except (ValueError, IndexError) as e:
             raise ValueError(f"Invalid geolocation file format: {e!s}")
-    else:
-        raise ValueError(f"Unsupported file type: {filename}")
+    raise ValueError(f"Unsupported file type: {filename}")
 
 
 async def _apply_config_zip_from_path(

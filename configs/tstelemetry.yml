@@ -65,6 +65,10 @@ collectors:
   release:
     enabled: true
     interval: 3600
+  # Version and commit of every service of the image (/usr/lib/tsos/versions.json)
+  services:
+    enabled: true
+    interval: 3600
   # Entries and dropped entries per unit and level of the journal source below
   journalstats:
     enabled: true

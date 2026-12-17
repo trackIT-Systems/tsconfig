@@ -28,6 +28,7 @@ VERSIONED_CONFIG_FILES: list[str] = [
     "userconf.txt",
     "hotspot.nmconnection",
     "tslocation.yml",
+    "lotekfsk.yml",
 ]
 
 # One path segment of a server-mode config group key: a project id or a group id
@@ -215,6 +216,7 @@ class ConfigLoader:
                         (latest_dir / "radiotracking.ini").exists()
                         or (latest_dir / "schedule.yml").exists()
                         or (latest_dir / "soundscapepipe.yml").exists()
+                        or (latest_dir / "lotekfsk.yml").exists()
                     )
                     if has_config:
                         config_groups.append(key)

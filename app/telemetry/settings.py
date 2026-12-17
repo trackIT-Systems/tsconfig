@@ -63,6 +63,8 @@ class CollectorsSettings(_Strict):
     modem: HourlyCollectorSettings = Field(default_factory=HourlyCollectorSettings)
     configs: HourlyCollectorSettings = Field(default_factory=HourlyCollectorSettings)
     release: HourlyCollectorSettings = Field(default_factory=HourlyCollectorSettings)
+    # Service versions from the image's manifest: only change with a tsOS update
+    services: HourlyCollectorSettings = Field(default_factory=HourlyCollectorSettings)
     journalstats: JournalStatsSettings = Field(default_factory=JournalStatsSettings)
 
 

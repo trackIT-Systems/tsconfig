@@ -1,0 +1,4 @@
+mode: stationary
+fix_max_age: 7d
+check_interval: 3600
+threshold: 50

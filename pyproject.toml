@@ -23,6 +23,9 @@ dependencies = [
     # Durations in tslocation.yml ("7d"), validated by the location daemon and by
     # tsconfig's Location settings in both modes
     "pytimeparse>=1.1.5",
+    # The config schemas, from this repository's schema/ folder: install it with
+    # the app (`pip install ./schema -e .`). ecohub uses it as well.
+    "tsconfig-schema",
 ]
 requires-python = ">=3.12"
 

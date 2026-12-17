@@ -1,19 +1,14 @@
 """userconf.txt configuration management (pi's password, applied by
 usr/lib/userconf-pi/userconf-service - see docs/security.md)."""
 
-import re
 from pathlib import Path
 from typing import Any
 
-from app.configs import BaseConfig
-from app.identity import OPERATOR_USER
+from tsconfig_schema.formats import userconf as schema
 
-# `pi:` only - deliberately does not accept userconf's rename path (a
-# different username), which unconditionally rewrites /etc/subuid//etc/subgid
-# with no existence check, a known, deliberately-unpatched risk. The hash
-# must look like an `openssl passwd -6` SHA-512 crypt hash - the only format
-# used elsewhere in this repo (e.g. the TSOS_ROOT_PASSWORD build-time path).
-_USERCONF_LINE_PATTERN = re.compile(rf"^{re.escape(OPERATOR_USER)}:\$6\$[A-Za-z0-9./]{{1,16}}\$[A-Za-z0-9./]+$")
+from app.configs import BaseConfig
+
+_USERCONF_LINE_PATTERN = schema.USERCONF_LINE_PATTERN
 
 
 class UserconfConfig(BaseConfig):
@@ -72,37 +67,5 @@ class UserconfConfig(BaseConfig):
             f.write(content)
 
     def validate(self, config: dict[str, Any]) -> list[str]:
-        """Validate the userconf.txt content.
-
-        Args:
-            config: Dictionary with 'content' key
-
-        Returns:
-            List of validation error messages (empty if valid)
-        """
-        errors = []
-
-        if "content" not in config:
-            errors.append("Configuration must contain 'content' field")
-            return errors
-
-        content = config.get("content", "")
-
-        if not content or not content.strip():
-            errors.append("Configuration file is empty")
-            return errors
-
-        # Exactly one line (an optional single trailing newline is fine),
-        # matching `pi:$6$<salt>$<hash>` - see _USERCONF_LINE_PATTERN above.
-        lines = content.splitlines()
-        if len(lines) != 1:
-            errors.append("userconf.txt must contain exactly one line")
-            return errors
-
-        if not _USERCONF_LINE_PATTERN.match(lines[0]):
-            errors.append(
-                f"userconf.txt must be a single '{OPERATOR_USER}:$6$...' line (an openssl passwd -6 hash for {OPERATOR_USER}) - "
-                "other usernames and hash formats are not accepted"
-            )
-
-        return errors
+        """Validate the userconf.txt content (tsconfig_schema)."""
+        return schema.validate(config)

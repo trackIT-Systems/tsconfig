@@ -27,7 +27,11 @@ ALSA_AVAILABLE = _check_alsa_available()
 
 import yaml
 from fastapi import HTTPException, Query
-from pydantic import BaseModel, Field
+from tsconfig_schema.formats.soundscapepipe import (  # noqa: F401 - SpeciesGroup is part of the API
+    SoundscapepipeConfigUpdate,
+    SpeciesGroup,
+    keep_unmodeled_keys,
+)
 
 from app.config_loader import config_loader
 from app.configs.soundscapepipe import SoundscapepipeConfig
@@ -78,55 +82,6 @@ def is_system_default_device(device_name: str) -> bool:
     )
 
 
-class SpeciesGroup(BaseModel):
-    """Species group configuration model."""
-
-    ratio: float | None = Field(None, ge=0.0, le=1.0)
-    maximize_confidence: bool | None = None
-    length_s: float | None = Field(None, gt=0)
-    species: list[str] = Field(default_factory=list)
-
-
-class SoundscapepipeConfigUpdate(BaseModel):
-    """Soundscapepipe configuration update model."""
-
-    # Input device section
-    stream_port: int = Field(..., ge=1, le=65535)
-    input_device_match: str | None = None
-    sample_rate: int | None = Field(None, gt=0)
-    input_length_s: float | None = Field(None, gt=0)
-    channels: int | None = Field(None, gt=0)
-
-    # Detectors section
-    detectors: dict[str, Any] = Field(default_factory=dict)
-
-    # Output device section
-    output_device_match: str | None = None
-    speaker_enable_pin: int | None = Field(None, ge=0)
-    highpass_freq: float | None = Field(None, ge=0)
-
-    # Lure section
-    lure: dict[str, Any] | None = None
-
-    # Recording section
-    ratio: float | None = Field(None, ge=0.0, le=1.0)
-    length_s: float | None = Field(None, gt=0)
-    soundfile_limit: float | None = Field(None, gt=0)
-    soundfile_format: str | None = None
-    maximize_confidence: bool | None = None
-
-    # Groups section - now properly typed
-    groups: dict[str, SpeciesGroup] | None = None
-
-    # Optional arguments section
-    disk_reserve_mb: int | None = Field(None, ge=512)
-
-    # Analog frontend section
-    frontend_gain: str | None = None  # min, low, mid, high
-    frontend_gain_pin_a: int | None = Field(None, ge=0)
-    frontend_gain_pin_b: int | None = Field(None, ge=0)
-
-
 # Create the router using the base class
 soundscapepipe_router = BaseConfigRouter(SoundscapepipeConfig, "soundscapepipe", "soundscapepipe")
 router = soundscapepipe_router.router
@@ -138,27 +93,6 @@ async def get_soundscapepipe(
     config_group: str | None = Query(None, description="Config group name for server mode"),
 ):
     return await soundscapepipe_router.get_config(config_group)
-
-
-# Override methods to use our specific model
-def keep_unmodeled_keys(update: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
-    """The update, plus every key of the current config that the page does not edit.
-
-    The page sends its whole state, so a key it models but leaves out was removed on purpose
-    (e.g. no output device) and stays removed. Keys it doesn't model (confidence, pre_s, lat/lon,
-    input_device, the mqtt keys, ...) are kept as they are in the file, also per group of the same
-    name; before, a save wrote the file from the page's keys alone and dropped them (#24).
-    """
-    merged = {k: v for k, v in current.items() if k not in SoundscapepipeConfigUpdate.model_fields}
-    merged.update(update)
-    current_groups = current.get("groups") if isinstance(current.get("groups"), dict) else {}
-    if isinstance(update.get("groups"), dict):
-        merged["groups"] = {}
-        for name, group in update["groups"].items():
-            old = current_groups.get(name) if isinstance(current_groups.get(name), dict) else {}
-            kept = {k: v for k, v in old.items() if k not in SpeciesGroup.model_fields}
-            merged["groups"][name] = {**kept, **group}
-    return merged
 
 
 def _current_config(config_group: str | None) -> dict[str, Any]:

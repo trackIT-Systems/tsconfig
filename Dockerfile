@@ -13,10 +13,11 @@ COPY pyproject.toml ./
 # Copy application code (needed for editable install)
 COPY app/ ./app/
 COPY configs/ ./configs/
+COPY schema/ ./schema/
 
-# Install the project in editable mode with dependencies. pip goes afterwards: nothing runs it, and
-# its vendored packages (msgpack, urllib3) are old.
-RUN pip install --no-cache-dir -e ".[server]" && pip uninstall -y pip
+# Install the project in editable mode with dependencies, and the config schemas from schema/. pip goes
+# afterwards: nothing runs it, and its vendored packages (msgpack, urllib3) are old.
+RUN pip install --no-cache-dir ./schema -e ".[server]" && pip uninstall -y pip
 
 # Create groups directory for server mode config storage
 RUN mkdir -p /app/groups

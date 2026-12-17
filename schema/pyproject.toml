@@ -1,0 +1,31 @@
+[project]
+name = "tsconfig-schema"
+version = "2026.12.3"
+description = "Config file schemas of tsOS stations, by service version: parse, validate, write and convert"
+authors = [
+    {name = "Jonas Höchst", email = "hoechst@trackit.systems"},
+]
+# Pure: no file paths, FastAPI, subprocess or station environment. Used by
+# tsconfig (on the station and in server mode) and by ecohub. The versions are
+# those of Debian 13 (trixie), which tsOS 2027 ships.
+dependencies = [
+    "pydantic>=2.10.6",
+    "pyyaml>=6.0.2",
+    "pytimeparse>=1.1.5",
+]
+requires-python = ">=3.12"
+readme = "README.md"
+
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"
+
+[tool.pdm]
+distribution = true
+
+[tool.pdm.build]
+package-dir = "src"
+includes = ["src/tsconfig_schema"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

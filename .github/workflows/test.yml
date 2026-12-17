@@ -45,11 +45,11 @@ jobs:
           # What the tsOS image runs: Debian's Python and library versions
           - name: device
             python: '3.13'
-            install: '-e ".[tracker,server]" --group dev -c .github/device-versions.txt'
+            install: '-e ./schema -e ".[tracker,server]" --group dev -c .github/device-versions.txt'
           # Current releases, to see upcoming breakage early
           - name: latest
             python: '3.14'
-            install: '-e ".[tracker,server]" --group dev --group testclient'
+            install: '-e ./schema -e ".[tracker,server]" --group dev --group testclient'
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v7
@@ -62,3 +62,6 @@ jobs:
           python -m pip install ${{ matrix.install }}
       - name: Test
         run: python -m pytest -q
+      # The config schema package, which ecohub uses as well
+      - name: Test schema
+        run: python -m pytest -q schema/tests

@@ -1,0 +1,136 @@
+{
+  "audio": {
+    "2026.5.2": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.5.2",
+      "tsconfig": "2026.4.1",
+      "tsschedule": "v0.3.0",
+      "yolobat": "2026.5.2"
+    },
+    "2026.7.1": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.6.1",
+      "tsconfig": "2026.7.1",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.5.2"
+    },
+    "2026.7.2": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.6.1",
+      "tsconfig": "2026.7.2",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.5.2"
+    },
+    "2026.9.1": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.6.1",
+      "tsconfig": "2026.7.2",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.5.2"
+    },
+    "2026.12.1": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.10.3",
+      "tsconfig": "2026.7.3",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.10.1"
+    },
+    "2026.12.2": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.10.3",
+      "tsconfig": "2026.7.4",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.10.1"
+    },
+    "2026.12.3": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.10.3",
+      "tsconfig": "2026.7.4",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.10.1"
+    },
+    "2026.12.4": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.10.3",
+      "tsconfig": "2026.7.4",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.10.1"
+    },
+    "2026.12.5": {
+      "pybirdedge": "2026.5.1",
+      "soundscapepipe": "2026.10.3",
+      "tsconfig": "2026.7.5",
+      "tsschedule": "v0.3.1",
+      "yolobat": "2026.10.1"
+    },
+    "2027.0.9": {
+      "pybirdedge": "2026.10.1",
+      "soundscapepipe": "2026.10.1",
+      "tsconfig": "2026.11.1.post1",
+      "tsschedule": "v0.6.3",
+      "yolobat": "2026.10.1"
+    },
+    "2027.0.11": {
+      "pybirdedge": "2026.10.1",
+      "soundscapepipe": "2026.10.2",
+      "tsconfig": "2026.11.1.post3",
+      "tsschedule": "v0.6.3",
+      "yolobat": "2026.10.1"
+    },
+    "2027.0.12": {
+      "pybirdedge": "2026.10.1",
+      "soundscapepipe": "2026.10.2",
+      "tsconfig": "2026.11.1.post4",
+      "tsschedule": "v0.6.3",
+      "yolobat": "2026.10.1"
+    },
+    "2027.0.13": {
+      "pybirdedge": "2026.10.1",
+      "soundscapepipe": "2026.10.2",
+      "tsconfig": "2026.11.1.post4",
+      "tsschedule": "v0.6.3",
+      "yolobat": "2026.10.1"
+    },
+    "2027.0.16": {
+      "pybirdedge": "2026.10.1",
+      "soundscapepipe": "2026.10.3",
+      "tsconfig": "2026.12.1.post1",
+      "tsschedule": "v0.6.3",
+      "yolobat": "2026.10.1"
+    }
+  },
+  "vhf": {
+    "2026.9.1": {
+      "pyradiotracking": "0.4.2",
+      "tsconfig": "2026.7.2",
+      "tsschedule": "v0.3.1"
+    },
+    "2026.12.5": {
+      "pyradiotracking": "0.4.2",
+      "tsconfig": "2026.7.5",
+      "tsschedule": "v0.3.1"
+    },
+    "2027.0.6": {
+      "pyradiotracking": "0.5.0",
+      "tsconfig": "2026.10.5",
+      "tsschedule": "v0.6.2"
+    },
+    "2027.0.10": {
+      "pyradiotracking": "0.5.1",
+      "tsconfig": "2026.11.1.post2",
+      "tsschedule": "v0.6.3"
+    }
+  },
+  "fsk": {
+    "2027.0.10": {
+      "pylotekfsk": "0.2.0",
+      "tsconfig": "2026.11.1.post2",
+      "tsschedule": "v0.6.3"
+    },
+    "2027.0.11": {
+      "pylotekfsk": "0.2.1",
+      "tsconfig": "2026.11.1.post3",
+      "tsschedule": "v0.6.3"
+    }
+  }
+}

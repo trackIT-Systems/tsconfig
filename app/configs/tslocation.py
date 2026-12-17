@@ -3,11 +3,13 @@
 from pathlib import Path
 from typing import Any
 
-import yaml
-from pydantic import ValidationError
+import tsconfig_schema
+from tsconfig_schema.formats import tslocation as schema
 
 from app.configs import BaseConfig
-from app.location.settings import LocationSettings
+from app.system.versions import station_versions
+
+FILE_NAME = schema.FILE_NAME
 
 
 class TslocationConfig(BaseConfig):
@@ -30,25 +32,17 @@ class TslocationConfig(BaseConfig):
 
     @property
     def config_file(self) -> Path:
-        return self.config_dir / "tslocation.yml"
+        return self.config_dir / FILE_NAME
 
     def load(self) -> dict[str, Any]:
         """The file's settings; empty (all defaults) if it does not exist."""
         try:
-            with open(self.config_file) as f:
-                return yaml.safe_load(f) or {}
+            return schema.parse(self.config_file.read_text())
         except FileNotFoundError:
             return {}
 
     def save(self, config: dict[str, Any]) -> None:
-        with open(self.config_file, "w") as f:
-            yaml.safe_dump(config, f, default_flow_style=False, sort_keys=False)
+        self.config_file.write_text(schema.dump(config))
 
     def validate(self, config: dict[str, Any]) -> list[str]:
-        try:
-            LocationSettings.model_validate(config)
-        except ValidationError as e:
-            return [
-                f"{'.'.join(str(p) for p in error['loc']) or 'tslocation.yml'}: {error['msg']}" for error in e.errors()
-            ]
-        return []
+        return tsconfig_schema.validate(FILE_NAME, config, station_versions())
