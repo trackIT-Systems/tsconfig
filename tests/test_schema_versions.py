@@ -109,3 +109,29 @@ def test_lotekfsk_is_a_versioned_config_file():
     assert "lotekfsk.yml" in VERSIONED_CONFIG_FILES
     instance = registry.get_privileged_config_instance("lotekfsk")
     assert instance.validate({"receivers": [{"index": 0}], "foo": 1}) == ["foo: Extra inputs are not permitted"]
+
+
+def test_the_station_report_names_the_release_and_every_service(station, monkeypatch):
+    monkeypatch.setattr(versions, "_os_release", lambda: {"VARIANT_ID": "vhf", "VERSION_ID": "2027.0.20"})
+    report = versions.station_report()
+    assert report["tsos"] == {"variant": "vhf", "version": "2027.0.20"}
+    assert report["services"]["pyradiotracking"] == {"version": "0.5.1", "commit": "74fa71c"}
+
+
+def test_the_station_report_without_manifest_has_only_the_release(station, monkeypatch):
+    station.unlink()
+    monkeypatch.setattr(versions, "_os_release", lambda: {"VARIANT_ID": "audio", "VERSION_ID": "2026.12.5"})
+    assert versions.station_report() == {"tsos": {"variant": "audio", "version": "2026.12.5"}, "services": {}}
+
+
+@pytest.mark.asyncio
+async def test_the_config_listing_says_what_the_station_runs(station, monkeypatch):
+    monkeypatch.setattr(versions, "_os_release", lambda: {"VARIANT_ID": "vhf", "VERSION_ID": "2027.0.20"})
+    monkeypatch.setattr(configs, "supported_config_files", _no_files)
+    body = json.loads((await configs.list_configs()).body)
+    assert body["station"]["tsos"]["version"] == "2027.0.20"
+    assert set(body["station"]["services"]) == {"pyradiotracking", "tsconfig", "tsschedule"}
+
+
+async def _no_files():
+    return {}

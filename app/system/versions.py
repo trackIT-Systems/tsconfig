@@ -55,6 +55,21 @@ def _os_release() -> dict[str, str]:
         return {}
 
 
+def station_report() -> dict[str, Any]:
+    """What this station runs, for a deploy to write configs it can read (ecohub#417).
+
+    `tsos` is the release from /etc/os-release (variant, version), as the telemetry
+    collector `release` sends it; `services` is {service: {"version", "commit"}} from the
+    image's manifest, as the collector `services` sends it, empty without a manifest.
+    """
+    release = _os_release()
+    manifest = read_manifest()
+    return {
+        "tsos": {"variant": release.get("VARIANT_ID"), "version": release.get("VERSION_ID")},
+        "services": manifest_services(manifest) if manifest is not None else {},
+    }
+
+
 @cache
 def station_versions() -> dict[str, tsconfig_schema.Version]:
     """{service: version} of this station; empty in server mode or when unknown."""

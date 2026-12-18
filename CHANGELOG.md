@@ -9,6 +9,10 @@ and creates the GitHub release only when it does and this file has a section for
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/configs/` also returns `station`: the tsOS release and, with the image manifest, every service's version and commit. A deploy from ecohub reads it to write configs the station can read (trackIT-Systems/ecohub#417).
+
 ## [2027.0.1] - 2026-12-17
 
 The first release of the 2027 series: development continues on `main` for tsOS 2027; `release/2026` keeps the version for tsOS 2026 images. The config schemas by service version (#31).

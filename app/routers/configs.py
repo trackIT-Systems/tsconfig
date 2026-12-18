@@ -23,6 +23,7 @@ from app.config_loader import config_loader
 from app.configs import registry, support
 from app.configs.authorized_keys import AuthorizedKeysConfig
 from app.logging_config import get_logger
+from app.system.versions import station_report
 from app.utils import privileged as priv
 
 router = APIRouter(prefix="/api/configs", tags=["configs"])
@@ -205,6 +206,8 @@ async def list_configs():
         - files: List of config file metadata (filename, mtime)
         - count: Number of existing config files
         - most_recent_mtime: ISO timestamp of most recently modified file
+        - station: what the station runs (tsOS release, service versions), see
+          app.system.versions.station_report
     """
     # Check if server mode is enabled - disable endpoint if so
     if config_loader.is_server_mode():
@@ -243,6 +246,8 @@ async def list_configs():
     response_data = {
         "files": files_metadata,
         "count": len(files_metadata),
+        # what the station runs, so a deploy writes configs it can read (ecohub#417)
+        "station": station_report(),
     }
 
     # Add most recent mtime if any files exist
