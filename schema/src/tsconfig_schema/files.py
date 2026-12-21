@@ -4,13 +4,16 @@ A file can need a tsconfig version on the station (`since_tsconfig`): tsconfig
 is what accepts the file from a config bundle, and older ones skip files they
 don't know. A key can need a version of the service that reads the file
 (`KeyRule`). Keys marked `fixed_by_tsos` are set by the systemd unit's command
-line in every supported image; a value in the file has no effect.
+line in every supported image; a value in the file has no effect. Paths marked
+`overridable` can be set per station: the station's value replaces the group's
+as a whole (ecohub#418).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import ModuleType
+from typing import Any
 
 from tsconfig_schema.formats import (
     authorized_keys,
@@ -28,6 +31,7 @@ from tsconfig_schema.versions import (
     SOUNDSCAPEPIPE,
     TSCONFIG,
     TSSCHEDULE,
+    YOLOBAT,
     Version,
     Versions,
 )
@@ -56,6 +60,20 @@ class KeyRule:
 
 
 @dataclass(frozen=True)
+class Overridable:
+    """A key path a station can set for itself; its value must be of `type` (checked with pydantic).
+
+    An override replaces the value as a whole, lists included. It applies only where the parent of
+    `path` is a mapping in the group's file: it doesn't add the sections above it (no detector is
+    turned on by a station's value).
+    """
+
+    path: Path
+    type: Any
+    description: str = ""
+
+
+@dataclass(frozen=True)
 class FileSpec:
     name: str
     format: ModuleType
@@ -64,10 +82,16 @@ class FileSpec:
     strict: bool = False
     rules: tuple[KeyRule, ...] = ()
     fixed_by_tsos: frozenset[Path] = field(default_factory=frozenset)
+    overridable: tuple[Overridable, ...] = ()
 
 
 def _v(text: str) -> Version:
     return Version.parse(text)
+
+
+# The station's species list for yolobat's reassign: canonical taxonomy codes, as ecohub stores them
+# (soundscapepipe#31). soundscapepipe reads it since 2027.0.2, through yolobat 2027.0.3.
+SPECIES_LIST: Path = ("detectors", "yolobat", "species_list")
 
 
 FILES: dict[str, FileSpec] = {
@@ -104,7 +128,14 @@ FILES: dict[str, FileSpec] = {
             soundscapepipe.FILE_NAME,
             soundscapepipe,
             service=SOUNDSCAPEPIPE,
+            rules=(
+                KeyRule(SPECIES_LIST, SOUNDSCAPEPIPE, since=_v("2027.0.2")),
+                KeyRule(SPECIES_LIST, YOLOBAT, since=_v("2027.0.3")),
+            ),
             fixed_by_tsos=frozenset({("station",), ("csvout",), ("mqtt",), ("stdout",)}),
+            overridable=(
+                Overridable(SPECIES_LIST, list[str] | None, "The station's species list (canonical taxonomy codes)"),
+            ),
         ),
         FileSpec(schedule.FILE_NAME, schedule, service=TSSCHEDULE),
         FileSpec(
@@ -140,3 +171,8 @@ def file_supported(name: str, station: Versions) -> bool:
 def fixed_by_tsos(name: str) -> frozenset[Path]:
     """Key paths the tsOS systemd unit sets on the command line; the editor doesn't offer them."""
     return FILES[name].fixed_by_tsos
+
+
+def overridable(name: str) -> tuple[Overridable, ...]:
+    """The key paths of file `name` a station can override; none for a file the schema doesn't know."""
+    return FILES[name].overridable if name in FILES else ()

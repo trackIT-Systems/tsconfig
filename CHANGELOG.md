@@ -12,6 +12,7 @@ and creates the GitHub release only when it does and this file has a section for
 ### Added
 
 - `GET /api/configs/` also returns `station`: the tsOS release and, with the image manifest, every service's version and commit. A deploy from ecohub reads it to write configs the station can read (trackIT-Systems/ecohub#417).
+- `tsconfig-schema`: file specs mark the key paths a station can override (`overridable`), `apply_overrides` puts a station's values in place of the group's, as a whole, and `check_override` checks a value. The first is `soundscapepipe.yml` `detectors.yolobat.species_list`, the station's species list; it needs soundscapepipe 2027.0.2 and yolobat 2027.0.3 and is left out for older stations (trackIT-Systems/ecohub#418).
 
 ## [2027.0.1] - 2026-12-17
 

@@ -6,6 +6,7 @@ versions that station runs (trackIT-Systems/tsconfig#31).
 
     data = parse("radiotracking.ini", text)
     data = upgrade("radiotracking.ini", data)               # newest schema
+    data, skipped = apply_overrides(name, data, overrides)  # the station's own values
     errors = validate("radiotracking.ini", data)
     out, warnings = for_versions("radiotracking.ini", data, station)
     text = dump("radiotracking.ini", out)
@@ -16,7 +17,19 @@ from __future__ import annotations
 from typing import Any
 
 from tsconfig_schema.convert import for_versions, unsupported_keys, upgrade
-from tsconfig_schema.files import FILES, FileSpec, KeyRule, file_supported, files_for, fixed_by_tsos, spec
+from tsconfig_schema.files import (
+    FILES,
+    SPECIES_LIST,
+    FileSpec,
+    KeyRule,
+    Overridable,
+    file_supported,
+    files_for,
+    fixed_by_tsos,
+    overridable,
+    spec,
+)
+from tsconfig_schema.overrides import apply_overrides, check_override
 from tsconfig_schema.tsos import MIN_TSOS, resolve
 from tsconfig_schema.tsos import below_minimum as tsos_below_minimum
 from tsconfig_schema.versions import (
@@ -54,17 +67,22 @@ __all__ = [
     "MINIMUM",
     "MIN_TSOS",
     "SERVICES",
+    "SPECIES_LIST",
     "FileSpec",
     "KeyRule",
+    "Overridable",
     "Version",
     "Versions",
+    "apply_overrides",
     "below_minimum",
+    "check_override",
     "dump",
     "file_supported",
     "files_for",
     "fixed_by_tsos",
     "for_versions",
     "is_tsos_2026",
+    "overridable",
     "parse",
     "parse_version",
     "resolve",
