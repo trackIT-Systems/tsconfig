@@ -1,6 +1,6 @@
 [project]
 name = "tsconfig"
-version = "2027.0.1"
+version = "2027.0.2"
 description = "Web-based configuration manager for sensor station schedules"
 authors = [
     {name = "Jonas Höchst", email = "hoechst@trackit.systems"},

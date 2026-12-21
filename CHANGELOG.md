@@ -7,7 +7,7 @@ and this project uses [Calendar Versioning](https://calver.org/) (`YYYY.M.PATCH`
 A release is a tag `YYYY.M.PATCH` that equals `version` in `pyproject.toml`; CI builds the image
 and creates the GitHub release only when it does and this file has a section for it.
 
-## [Unreleased]
+## [2027.0.2] - 2026-12-21
 
 ### Added
 
